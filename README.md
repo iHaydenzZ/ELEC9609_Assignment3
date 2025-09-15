@@ -6,7 +6,7 @@
 
 ---
 
-## 🧭 项目简介（MVP）
+## 项目简介（MVP）
 - 账户与角色：**Patient / Doctor**
 - 医生搜索与详情、可预约时段（占位接口已就绪）
 - 预约创建、防双订、改期/取消策略（≤2h 禁止）
@@ -15,7 +15,7 @@
 
 ---
 
-## ✅ Yichen（A 负责人：Backend & MVT）已完成
+## Yichen（A 负责人：Backend & MVT）已完成
 **评分点对齐：MVT、模块化路由、异常处理、设置分离（dev/prod）、静/媒体配置**
 
 - **MVT 骨架**：`accounts/ clinics/ appointments/ dashboard/ common/`
@@ -37,7 +37,7 @@
 
 ---
 
-## 📁 目录结构与职责（现有文件夹做什么）
+## 目录结构与职责（现有文件夹做什么）
 dental_app/
 ├─ manage.py
 ├─ docs/

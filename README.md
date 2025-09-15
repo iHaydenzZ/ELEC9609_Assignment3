@@ -54,8 +54,35 @@
 ```json
 { "ok": true, "data": { "id": 1, "username": "a@a.com", "email": "a@a.com", "role": "PATIENT" } }
 ```
+### 后端认证与基础设施测试链路（已完成）
+
+#### 本次完成内容
+
+- **CSRF 流程修复**  
+  - 修改 `base.py` → `CSRF_COOKIE_HTTPONLY = False`  
+  - 确保前端 JS 能正确读取 `csrftoken`，解决了之前的 `403 CSRF verification failed` 问题。
+
+- **注册接口验证**  
+  - 用随机邮箱（`bob${Date.now()}@test.com`）成功注册新用户。  
+  - 得到统一返回格式 `{ok: true, data: {...}}`，写入数据库无误。  
+  - 遇到已存在邮箱时，返回 `{ok: false, error:{ code:'CONFLICT' }}`，验证了业务校验逻辑。
+
+- **登录接口验证**  
+  - 使用刚注册的邮箱+密码完成登录。  
+  - 登录成功后，会话建立，`/api/auth/me` 返回当前用户信息：`id、username、email、role`。  
+  - 符合 README 附录里定义的统一 JSON 格式。
+
+- **登出接口验证**  
+  - 成功调用 `/api/auth/logout` → 清理会话。  
+  - 再访问 `/api/auth/me` → 返回未登录（401），验证了登出逻辑。
+
+- **整体链路跑通**  
+  - 注册 → 登录 → me → 登出 → 再 me，全流程成功。  
+  - 说明 **后端会话机制、CSRF 校验、统一返回格式** 已经稳定可用。  
+  - 这部分完全对齐 README 的“认证（Auth）最小实现”。
 
 ###  目录结构与职责（现有文件夹做什么）
+```text
 dental_app/
 ├─ manage.py
 ├─ docs/
@@ -71,7 +98,10 @@ dental_app/
 ├─ common/ # 公共层（后端统一风格）
 │ ├─ responses.py # ok()/err() 统一 JSON
 │ ├─ exceptions.py # DomainError + 错误码
-│ └─ middleware.py # 异常转JSON、会话空闲超时
+│ ├─ middleware.py # 异常转JSON、会话空闲超时
+│ ├─ http.py # 分页与参数解析（所有列表接口统一体验）
+│ ├─ policies.py # RESCHEDULE_WINDOW_HOURS = 2（全局单一来源）
+│ └─auth.py #用法示例（B/C部分直接套）：@require_role("DOCTOR")、@require_role("PATIENT")、或 @require_auth
 ├─ accounts/ # 账户域
 │ ├─ models.py # User(AbstractUser) + role
 │ ├─ urls.py # /api/ping, /api/auth/
@@ -86,7 +116,12 @@ dental_app/
 │ ├─ urls.py # /dashboard/
 │ └─ views.py
 ├─ templates/ # 模板目录（前端用；含 base.html 等）
+│ ├─ 404.html 用户友好错误页
+│ ├─ 505.html 用户友好错误页
+│ └─ base.html 接口供参考
+│ ├─ urls.py # /dashboard/
 └─ static/ # 自写 CSS/JS（前端维护）
+```
 
 ### B. 数据库与安全（DB & Security）— *可以按照这个改*
 - **模型**  

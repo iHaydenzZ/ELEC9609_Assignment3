@@ -1,16 +1,98 @@
 # accounts/views.py
+import json
+import logging
 from django.views.decorators.http import require_GET, require_POST
-from common.responses import ok, err
-from common.exceptions import E_NOT_IMPLEMENTED
+from django.views.decorators.csrf import ensure_csrf_cookie
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.core.validators import EmailValidator
+from django.contrib.auth import get_user_model, authenticate, login as auth_login, logout as auth_logout
+from django.contrib.auth.password_validation import validate_password
 
+from common.responses import ok, err
+from common.exceptions import DomainError, E_VALIDATION, E_AUTH_REQUIRED, E_CONFLICT
+
+logger = logging.getLogger(__name__)
+User = get_user_model()
+
+def _json_body(request):
+    """Parse JSON body safely; return dict or raise."""
+    try:
+        if not request.body:
+            return {}
+        return json.loads(request.body.decode("utf-8"))
+    except json.JSONDecodeError:
+        raise DomainError(E_VALIDATION, "Invalid JSON", status=400)
+
+def _require_fields(data: dict, fields: list[str]):
+    """Ensure required fields exist and are non-empty."""
+    missing = [f for f in fields if not data.get(f)]
+    if missing:
+        raise DomainError(E_VALIDATION, f"Missing fields: {', '.join(missing)}", status=400)
+
+@ensure_csrf_cookie  # 给前端设置 csrftoken Cookie，方便后续 AJAX 带上 CSRF 头
 @require_GET
 def ping(request):
     return ok({"service": "dental", "version": "0.1"})
 
 @require_POST
-def login_placeholder(request):
-    return err(E_NOT_IMPLEMENTED, "Auth not implemented yet", status=501)
+def register(request):
+    data = _json_body(request)
+    _require_fields(data, ["name", "email", "password"])
+
+    name = data["name"].strip()
+    email = data["email"].strip().lower()
+    password = data["password"]
+
+    # 1) email 格式校验
+    EmailValidator()(email)
+
+    # 2) 唯一性校验（用户名我们直接用 email，简单清晰）
+    if User.objects.filter(username=email).exists() or User.objects.filter(email=email).exists():
+        raise DomainError(E_CONFLICT, "Email already registered", status=409)
+
+    # 3) 密码复杂度（使用你在 settings 里配置的 AUTH_PASSWORD_VALIDATORS）
+    #    传入“候选用户”以启用相似度校验等
+    cand = User(username=email, email=email, first_name=name)
+    try:
+        validate_password(password, user=cand)
+    except DjangoValidationError as e:
+        # e.messages 是一个字符串列表
+        return err(E_VALIDATION, "; ".join(e.messages), status=400)
+
+    # 4) 创建用户（默认角色 PATIENT；accounts.User 中 role 有默认值）
+    user = User.objects.create_user(username=email, email=email, password=password, first_name=name)
+
+    logger.info("New user registered: %s", user.username)
+    return ok({"id": user.id, "username": user.username, "email": user.email, "role": user.role}, status=201)
 
 @require_POST
-def register_placeholder(request):
-    return err(E_NOT_IMPLEMENTED, "Registration not implemented yet", status=501)
+def login(request):
+    data = _json_body(request)
+    _require_fields(data, ["email", "password"])
+
+    email = data["email"].strip().lower()
+    password = data["password"]
+
+    # 我们把 username 直接等于 email
+    user = authenticate(request, username=email, password=password)
+    if not user:
+        # 避免泄露具体是邮箱不存在还是密码错误
+        return err(E_VALIDATION, "Invalid credentials", status=400)
+
+    auth_login(request, user)
+    logger.info("User logged in: %s", user.username)
+    return ok({"id": user.id, "username": user.username, "email": user.email, "role": user.role})
+
+@require_POST
+def logout(request):
+    if not request.user.is_authenticated:
+        raise DomainError(E_AUTH_REQUIRED, "Login required", status=401)
+    auth_logout(request)
+    return ok({"message": "Logged out"})
+
+@require_GET
+def me(request):
+    if not request.user.is_authenticated:
+        raise DomainError(E_AUTH_REQUIRED, "Login required", status=401)
+    u = request.user
+    return ok({"id": u.id, "username": u.username, "email": u.email, "role": getattr(u, "role", None)})

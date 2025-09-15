@@ -4,6 +4,8 @@ from . import views
 
 urlpatterns = [
     path("ping", views.ping, name="ping"),
-    path("auth/login", views.login_placeholder, name="login"),
-    path("auth/register", views.register_placeholder, name="register"),
+    path("auth/register", views.register, name="register"),
+    path("auth/login", views.login, name="login"),
+    path("auth/logout", views.logout, name="logout"),
+    path("auth/me", views.me, name="me"),
 ]

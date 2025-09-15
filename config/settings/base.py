@@ -88,7 +88,7 @@ MEDIA_ROOT = BASE_DIR / "media"
 
 # Sessions / CSRF basic settings
 SESSION_COOKIE_AGE = 60 * 60  # 1h
-CSRF_COOKIE_HTTPONLY = True
+CSRF_COOKIE_HTTPONLY = False  # let JS read the CSRF cookie
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # Password validators (counts toward "simple security measures")

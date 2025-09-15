@@ -33,11 +33,28 @@
   - `GET /dashboard/`（自定义管理面板占位）
 - **API 契约**：`docs/api.md`（v0.1 模板已提供，团队对齐）
 
-> 建议项（可加分）：在 `config/settings/base.py` 末尾追加 **Password Validators** 与 **LOGGING**（已在 docs/与群里给过代码片段）。(已完成)
+> 建议项（可加分）：在 `config/settings/base.py` 末尾追加 **Password Validators** 与 **LOGGING** 
+**注册接口（后端）最小实现的安全措施**
+## 附录：认证（Auth）最小实现（后端）— 快速说明与测试
 
----
+###  已实现内容（后端最小版）
+- **会话型登录**（Django Session + CSRF），非 JWT。
+- **密码复杂度**：启用 `AUTH_PASSWORD_VALIDATORS`（长度≥8、拒绝常见弱密码、拒绝纯数字、避免与用户属性相似）。
+- **统一返回**：成功 `{ ok:true, data:{...} }`；失败 `{ ok:false, error:{ code, message } }`。
+- **端点（Base URL: `/api`）**
+  | 方法 | 路径              | 说明                  | 请求体（JSON）示例 |
+  |------|-------------------|-----------------------|--------------------|
+  | GET  | `/api/ping`       | 健康检查（下发 CSRF） | 无                 |
+  | POST | `/api/auth/register` | 注册               | `{ "name":"Alice","email":"a@a.com","password":"Abcd1234!" }` |
+  | POST | `/api/auth/login` | 登录（会话生效）      | `{ "email":"a@a.com","password":"Abcd1234!" }` |
+  | POST | `/api/auth/logout`| 登出（清理会话）      | `{}`               |
+  | GET  | `/api/auth/me`    | 获取当前登录用户      | 无                 |
 
-## 目录结构与职责（现有文件夹做什么）
+> 成功返回示例：
+```json
+{ "ok": true, "data": { "id": 1, "username": "a@a.com", "email": "a@a.com", "role": "PATIENT" } }
+
+###  目录结构与职责（现有文件夹做什么）
 dental_app/
 ├─ manage.py
 ├─ docs/

@@ -73,7 +73,7 @@ dental_app/
 │ └─ middleware.py # 异常转JSON、会话空闲超时
 ├─ accounts/ # 账户域
 │ ├─ models.py # User(AbstractUser) + role
-│ ├─ urls.py # /api/ping, /api/auth/*
+│ ├─ urls.py # /api/ping, /api/auth/
 │ └─ views.py # ping + 登录/注册占位
 ├─ clinics/ # 医生/诊所/可用性（占位，后续填数据）
 │ ├─ urls.py # /api/dentists, /{id}, /{id}/slots

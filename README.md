@@ -53,6 +53,7 @@
 > 成功返回示例：
 ```json
 { "ok": true, "data": { "id": 1, "username": "a@a.com", "email": "a@a.com", "role": "PATIENT" } }
+```
 
 ###  目录结构与职责（现有文件夹做什么）
 dental_app/

@@ -127,7 +127,7 @@ dental_app/
 
 ```
 
-### B. Database & Security — Completed
+### Xin Zhang (B. Database & Security — Completed)
 
 #### Database Setup (PostgreSQL)
 - **Database Engine**: PostgreSQL 15 (replaces SQLite)
@@ -170,6 +170,56 @@ python manage.py makemigrations appointments
 
 # Apply migrations
 python manage.py migrate
+```
+
+#### Data Export / Import (Fixtures)
+
+Use Django fixtures to export/import data.
+
+- Export only project apps (bash):
+```bash
+python manage.py dumpdata accounts clinics appointments \
+  --natural-foreign --natural-primary --indent=2 > data_min.json
+```
+
+- Export everything except system tables (bash):
+```bash
+python manage.py dumpdata \
+  --exclude=contenttypes \
+  --exclude=auth.permission \
+  --exclude=admin.logentry \
+  --exclude=sessions \
+  --natural-foreign --natural-primary \
+  --indent=2 > backup_YYYYMMDD.json
+```
+
+- Import data (run after migrate):
+```bash
+python manage.py migrate
+python manage.py loaddata backup_YYYYMMDD.json
+# or per app fixtures
+python manage.py loaddata accounts/fixtures/seed.json clinics/fixtures/seed.json appointments/fixtures/seed.json
+```
+
+- Windows PowerShell examples:
+```powershell
+# Export minimal apps data
+python manage.py dumpdata accounts clinics appointments `
+  --natural-foreign --natural-primary --indent 2 > .\fixtures_backup.json
+
+# Reset data but keep schema
+python manage.py flush --no-input
+
+# Load seed data
+python manage.py migrate
+python manage.py loaddata .\accounts\fixtures\seed.json .\clinics\fixtures\seed.json .\appointments\fixtures\seed.json
+```
+
+Recommended fixture locations (auto-discovered by Django):
+```
+accounts/fixtures/seed.json
+clinics/fixtures/seed.json
+appointments/fixtures/seed.json
 ```
 
 #### Database Testing (Completed)
@@ -275,3 +325,20 @@ createdb clinic_management
 - **Conflict handling**: duplicate email returns `{ ok:false, error:{ code:'CONFLICT' } }`.
 - **Role guards sanity check** (via temporary debug endpoints): expected 401 / 403 / 200 responses observed.
 - **Paging helper sanity check**: `/dashboard/debug/users` returns `meta.page` and `page_size`, with bounded data length.
+
+
+### Database Self-Test
+
+Run a quick end-to-end DB check that creates sample users, clinic, specialty, availability, appointment, and an audit log, then prints a summary. Add `--cleanup` to remove test data after.
+
+```bash
+python manage.py db_selftest
+python manage.py db_selftest --cleanup
+```
+
+Windows PowerShell:
+```powershell
+python manage.py db_selftest
+python manage.py db_selftest --cleanup
+```
+

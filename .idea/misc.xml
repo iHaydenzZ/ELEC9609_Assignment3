@@ -4,5 +4,5 @@
     <option name="sdkName" value="ELEC9609_Project" />
   </component>
   <component name="ExternalStorageConfigurationManager" enabled="true" />
-  <component name="ProjectRootManager" version="2" project-jdk-name="ELEC9609_Project" project-jdk-type="Python SDK" />
+  <component name="ProjectRootManager" version="2" project-jdk-name="ELEC9609" project-jdk-type="Python SDK" />
 </project>

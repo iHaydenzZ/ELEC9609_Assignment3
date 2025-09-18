@@ -127,30 +127,61 @@ dental_app/
 
 ```
 
-### B. Database & Security — Suggested Next Steps
+### B. Database & Security — Completed
 
-- **Models**  
-  - `accounts/`: add a `Doctor` extension (`OneToOne → User`).  
-  - `clinics/`: create `models.py` with  
-    - `Clinic`  
-    - `Specialty`  
-    - `Dentist (OneToOne → Doctor, FK Clinic, M2M Specialty)`  
-    - `Availability`  
-    - `ExceptionDay`  
-  - `appointments/`: add  
-    - `Appointment (UNIQUE(dentist, start_at))`  
-    - `Message`  
-    - `Rating`  
-    - `AuditLog`
+#### Database Setup (PostgreSQL)
+- **Database Engine**: PostgreSQL 15 (replaces SQLite)
+- **Database Name**: `clinic_management`
+- **Configuration**: Updated `config/settings/base.py` to use PostgreSQL with environment variable support
+- **Dependencies**: Added `psycopg2-binary>=2.9.0` to `requirements.txt`
 
+#### Models Implementation (Completed)
+- **`accounts/`**: 
+  - `User(AbstractUser)` with roles (`Patient`, `Doctor`, `Admin`)
+  - `PatientProfile` (OneToOne → User)
+  - `DoctorProfile` (OneToOne → User)
+- **`clinics/`**: 
+  - `Clinic`, `Specialty`
+  - `DoctorClinic` (Many-to-Many junction)
+  - `DoctorSpecialty` (Many-to-Many junction)
+- **`appointments/`**: 
+  - `Availability` (doctor availability slots)
+  - `Appointment` (UNIQUE per availability slot)
+  - `AppointmentAudit` (audit logging)
+
+#### Database Schema Features
+- **Data Integrity**: Constraints, indexes, and validation rules as per PostgreSQL schema
+- **Payment Tracking**: Fee tracking, billing status, and external references
+- **Audit Trail**: Complete appointment audit logging
+- **Role Consistency**: Database triggers ensure user role consistency
+
+#### Setup Commands (Completed)
+```bash
+# Install PostgreSQL dependencies
+pip install -r requirements.txt
+
+# Create database (PostgreSQL)
+createdb clinic_management
+
+# Generate migrations
+python manage.py makemigrations accounts
+python manage.py makemigrations clinics  
+python manage.py makemigrations appointments
+
+# Apply migrations
+python manage.py migrate
+```
+
+#### Database Testing (Completed)
+- **Connection Test**: `python manage.py check` - No issues found
+- **Table Verification**: All 19 tables created successfully
+- **Model Import Test**: Database connection and model imports working
+- **Schema Validation**: Matches PostgreSQL schema from `create database.md`
+
+#### Next Steps
 - **APIs**  
   - In `accounts/views.py`: implement register, login, logout, activate, MFA (see `docs/api.md`).  
   - In `clinics/views.py` and `appointments/views.py`: fill in real data flows.
-
-- **Commands**  
-  ```bash
-  python manage.py makemigrations clinics appointments
-  python manage.py migrate
 
 
 ### C. Frontend & Modern Web — Suggested Next Steps
@@ -195,10 +226,19 @@ dental_app/
 
 - `config/settings/__init__.py` already defaults to `dev`, no environment variables needed.
 
-**Install (minimal):**
+**Install (PostgreSQL setup):**
 ```bash
-pip install django
-    ```
+# Install PostgreSQL
+brew install postgresql@15
+brew services start postgresql@15
+
+# Install Python dependencies
+pip install -r requirements.txt
+
+# Create database
+export PATH="/opt/homebrew/opt/postgresql@15/bin:$PATH"
+createdb clinic_management
+```
 ### Docs
 - Keep `docs/api.md` up to date.
 - Update it whenever endpoints are added or changed.
@@ -214,9 +254,11 @@ pip install django
 #### Install (minimal)
 - `pip install django`
 
-#### Migrations (first time or after model changes)
-- `python manage.py makemigrations accounts`
-- `python manage.py migrate`
+#### Migrations (completed)
+- `python manage.py makemigrations accounts` ✅
+- `python manage.py makemigrations clinics` ✅
+- `python manage.py makemigrations appointments` ✅
+- `python manage.py migrate` ✅
 
 #### Start server
 - `python manage.py runserver`

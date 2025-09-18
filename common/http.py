@@ -1,8 +1,9 @@
 # common/http.py
 from django.http import HttpRequest
+from typing import Optional
 
 def get_int(request: HttpRequest, key: str, default: int,
-            lo: int | None = None, hi: int | None = None) -> int:
+            lo: Optional[int] = None, hi: Optional[int] = None) -> int:
     """Parse int query param with bounds."""
     try:
         v = int(request.GET.get(key, default))

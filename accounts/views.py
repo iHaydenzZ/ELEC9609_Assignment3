@@ -1,15 +1,19 @@
 # accounts/views.py
 import json
 import logging
+from django.shortcuts import render, redirect
+from django.contrib import messages
+from django.contrib.auth import get_user_model, authenticate, login as auth_login, logout as auth_logout
+from django.contrib.auth.decorators import login_required
 from django.views.decorators.http import require_GET, require_POST
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.validators import EmailValidator
-from django.contrib.auth import get_user_model, authenticate, login as auth_login, logout as auth_logout
 from django.contrib.auth.password_validation import validate_password
 
 from common.responses import ok, err
 from common.exceptions import DomainError, E_VALIDATION, E_AUTH_REQUIRED, E_CONFLICT
+from .forms import CustomUserCreationForm, CustomAuthenticationForm
 
 logger = logging.getLogger(__name__)
 User = get_user_model()
@@ -96,3 +100,50 @@ def me(request):
         raise DomainError(E_AUTH_REQUIRED, "Login required", status=401)
     u = request.user
     return ok({"id": u.id, "username": u.username, "email": u.email, "role": getattr(u, "role", None)})
+
+# Template-based views for web interface
+def register_view(request):
+    """Template-based registration view"""
+    if request.user.is_authenticated:
+        return redirect('dashboard:index')
+    
+    if request.method == 'POST':
+        form = CustomUserCreationForm(request.POST)
+        if form.is_valid():
+            user = form.save()
+            messages.success(request, f'Account created successfully for {user.email}')
+            auth_login(request, user)
+            return redirect('dashboard:index')
+    else:
+        form = CustomUserCreationForm()
+    
+    return render(request, 'accounts/register.html', {'form': form})
+
+def login_view(request):
+    """Template-based login view"""
+    if request.user.is_authenticated:
+        return redirect('dashboard:index')
+    
+    if request.method == 'POST':
+        form = CustomAuthenticationForm(data=request.POST)
+        if form.is_valid():
+            user = form.get_user()
+            auth_login(request, user)
+            messages.success(request, f'Welcome back, {user.first_name}!')
+            return redirect('dashboard:index')
+    else:
+        form = CustomAuthenticationForm()
+    
+    return render(request, 'accounts/login.html', {'form': form})
+
+@login_required
+def logout_view(request):
+    """Template-based logout view"""
+    auth_logout(request)
+    messages.info(request, 'You have been logged out successfully.')
+    return redirect('accounts:login')
+
+@login_required
+def profile_view(request):
+    """User profile view"""
+    return render(request, 'accounts/profile.html', {'user': request.user})

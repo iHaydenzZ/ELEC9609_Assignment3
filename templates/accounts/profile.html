@@ -101,9 +101,26 @@
                         </div>
                     </div>
 
-                    <div class="text-center mt-4">
-                        <a href="{% url 'dashboard:index' %}" class="btn btn-primary">Back to Dashboard</a>
-                        <a href="{% url 'accounts:logout' %}" class="btn btn-outline-danger">Logout</a>
+                    <div class="row mt-4">
+                        <div class="col-md-6">
+                            <h5>Security Settings</h5>
+                            <div class="d-grid gap-2">
+                                {% if user.mfa_secret.is_enabled %}
+                                    <span class="badge bg-success mb-2">MFA Enabled</span>
+                                    <a href="{% url 'accounts:mfa_disable' %}" class="btn btn-outline-danger btn-sm">Disable MFA</a>
+                                {% else %}
+                                    <span class="badge bg-warning mb-2">MFA Disabled</span>
+                                    <a href="{% url 'accounts:mfa_setup' %}" class="btn btn-outline-primary btn-sm">Setup MFA</a>
+                                {% endif %}
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <h5>Actions</h5>
+                            <div class="d-grid gap-2">
+                                <a href="{% url 'dashboard:index' %}" class="btn btn-primary">Back to Dashboard</a>
+                                <a href="{% url 'accounts:logout' %}" class="btn btn-outline-danger">Logout</a>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>

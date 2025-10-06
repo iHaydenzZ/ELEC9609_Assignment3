@@ -13,7 +13,8 @@ from django.contrib.auth.password_validation import validate_password
 
 from common.responses import ok, err
 from common.exceptions import DomainError, E_VALIDATION, E_AUTH_REQUIRED, E_CONFLICT
-from .forms import CustomUserCreationForm, CustomAuthenticationForm
+from .forms import CustomUserCreationForm, CustomAuthenticationForm, MFAEnableForm, MFAVerifyForm, EmailOTPForm
+from .models import MFASecret, OTPCode
 
 logger = logging.getLogger(__name__)
 User = get_user_model()
@@ -147,3 +148,108 @@ def logout_view(request):
 def profile_view(request):
     """User profile view"""
     return render(request, 'accounts/profile.html', {'user': request.user})
+
+# MFA Views
+@login_required
+def mfa_setup(request):
+    """Setup MFA for user"""
+    try:
+        mfa_secret = request.user.mfa_secret
+    except MFASecret.DoesNotExist:
+        mfa_secret = MFASecret.objects.create(user=request.user)
+        mfa_secret.generate_secret()
+        mfa_secret.save()
+    
+    if request.method == 'POST':
+        form = MFAEnableForm(request.user, request.POST)
+        if form.is_valid():
+            mfa_secret.is_enabled = True
+            mfa_secret.save()
+            messages.success(request, 'MFA has been enabled successfully!')
+            return redirect('accounts:profile')
+    else:
+        form = MFAEnableForm(request.user)
+    
+    return render(request, 'accounts/mfa_setup.html', {
+        'form': form,
+        'mfa_secret': mfa_secret,
+        'qr_code_url': mfa_secret.get_qr_code_url()
+    })
+
+@login_required
+def mfa_disable(request):
+    """Disable MFA for user"""
+    if request.method == 'POST':
+        try:
+            mfa_secret = request.user.mfa_secret
+            mfa_secret.delete()
+            messages.success(request, 'MFA has been disabled successfully!')
+        except MFASecret.DoesNotExist:
+            messages.info(request, 'MFA was not enabled.')
+        return redirect('accounts:profile')
+    
+    return render(request, 'accounts/mfa_disable.html')
+
+def mfa_verify(request):
+    """MFA verification during login"""
+    if not request.user.is_authenticated:
+        return redirect('accounts:login')
+    
+    # Check if user has MFA enabled
+    try:
+        mfa_secret = request.user.mfa_secret
+        if not mfa_secret.is_enabled:
+            return redirect('dashboard:index')
+    except MFASecret.DoesNotExist:
+        return redirect('dashboard:index')
+    
+    if request.method == 'POST':
+        form = MFAVerifyForm(request.user, request.POST)
+        if form.is_valid():
+            mfa_secret.last_used = timezone.now()
+            mfa_secret.save()
+            messages.success(request, 'MFA verification successful!')
+            return redirect('dashboard:index')
+    else:
+        form = MFAVerifyForm(request.user)
+    
+    return render(request, 'accounts/mfa_verify.html', {'form': form})
+
+def send_email_otp(request):
+    """Send OTP via email (placeholder - would need email backend)"""
+    if request.method == 'POST':
+        user_email = request.POST.get('email')
+        try:
+            user = User.objects.get(email=user_email)
+            # Create OTP code
+            otp = OTPCode.objects.create(user=user)
+            
+            # In a real implementation, you would send email here
+            # For now, we'll just log it
+            logger.info(f"OTP for {user.email}: {otp.code}")
+            
+            messages.info(request, f'OTP sent to {user.email}. Code: {otp.code} (for testing)')
+            return redirect('accounts:verify_email_otp', user_id=user.id)
+        except User.DoesNotExist:
+            messages.error(request, 'User not found.')
+    
+    return render(request, 'accounts/send_email_otp.html')
+
+def verify_email_otp(request, user_id):
+    """Verify email OTP"""
+    try:
+        user = User.objects.get(id=user_id)
+    except User.DoesNotExist:
+        messages.error(request, 'User not found.')
+        return redirect('accounts:login')
+    
+    if request.method == 'POST':
+        form = EmailOTPForm(user, request.POST)
+        if form.is_valid():
+            auth_login(request, user)
+            messages.success(request, 'Login successful!')
+            return redirect('dashboard:index')
+    else:
+        form = EmailOTPForm(user)
+    
+    return render(request, 'accounts/verify_email_otp.html', {'form': form, 'user': user})

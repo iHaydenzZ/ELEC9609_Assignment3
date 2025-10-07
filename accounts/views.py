@@ -10,7 +10,7 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.validators import EmailValidator
 from django.contrib.auth.password_validation import validate_password
-
+from django.views.decorators.csrf import csrf_exempt
 from common.responses import ok, err
 from common.exceptions import DomainError, E_VALIDATION, E_AUTH_REQUIRED, E_CONFLICT
 from .forms import CustomUserCreationForm, CustomAuthenticationForm, MFAEnableForm, MFAVerifyForm, EmailOTPForm
@@ -39,6 +39,7 @@ def _require_fields(data: dict, fields: list[str]):
 def ping(request):
     return ok({"service": "dental", "version": "0.1"})
 
+@csrf_exempt
 @require_POST
 def register(request):
     data = _json_body(request)

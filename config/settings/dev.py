@@ -9,8 +9,8 @@ EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
 
 # PostgreSQL database configuration for development
 # Set these environment variables or use the defaults in base.py
-# DB_NAME=clinic_management
-# DB_USER=postgres
-# DB_PASSWORD=postgres
-# DB_HOST=localhost
-# DB_PORT=5432
+DB_NAME='clinic_management'
+DB_USER='postgres'
+DB_PASSWORD='postgres'
+DB_HOST='localhost'
+DB_PORT=5432

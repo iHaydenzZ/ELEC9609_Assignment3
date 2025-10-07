@@ -37,7 +37,7 @@
 
 ---
 
-## Appendix: Auth (minimal backend) — Quick Notes
+### Appendix: Auth (minimal backend) — Quick Notes
 - **Session-based login** (Django Session + CSRF), not JWT
 - **Password complexity** via `AUTH_PASSWORD_VALIDATORS` (len≥8, no common/number-only, avoid similarity)
 - **Unified response**: success `{ ok:true, data:{...} }`; failure `{ ok:false, error:{ code, message } }`
@@ -127,15 +127,15 @@ dental_app/
 
 ```
 
-### Xin Zhang (B. Database & Security — Completed)
+## Xin Zhang (B. Database & Security — Completed)
 
-#### Database Setup (PostgreSQL)
+### Database Setup (PostgreSQL)
 - **Database Engine**: PostgreSQL 15 (replaces SQLite)
 - **Database Name**: `clinic_management`
 - **Configuration**: Updated `config/settings/base.py` to use PostgreSQL with environment variable support
 - **Dependencies**: Added `psycopg2-binary>=2.9.0` to `requirements.txt`
 
-#### Models Implementation (Completed)
+### Models Implementation (Completed)
 - **`accounts/`**: 
   - `User(AbstractUser)` with roles (`Patient`, `Doctor`, `Admin`)
   - `PatientProfile` (OneToOne → User)
@@ -149,13 +149,13 @@ dental_app/
   - `Appointment` (UNIQUE per availability slot)
   - `AppointmentAudit` (audit logging)
 
-#### Database Schema Features
+### Database Schema Features
 - **Data Integrity**: Constraints, indexes, and validation rules as per PostgreSQL schema
 - **Payment Tracking**: Fee tracking, billing status, and external references
 - **Audit Trail**: Complete appointment audit logging
 - **Role Consistency**: Database triggers ensure user role consistency
 
-#### Setup Commands (Completed)
+### Setup Commands (Completed)
 ```bash
 # Install PostgreSQL dependencies
 pip install -r requirements.txt
@@ -172,7 +172,7 @@ python manage.py makemigrations appointments
 python manage.py migrate
 ```
 
-#### Data Export / Import (Fixtures)
+### Data Export / Import (Fixtures)
 
 Use Django fixtures to export/import data.
 
@@ -222,7 +222,7 @@ clinics/fixtures/seed.json
 appointments/fixtures/seed.json
 ```
 
-#### Database Testing (Completed)
+### Database Testing (Completed)
 - **Connection Test**: `python manage.py check` - No issues found
 - **Table Verification**: All 19 tables created successfully
 - **Model Import Test**: Database connection and model imports working
@@ -342,9 +342,32 @@ python manage.py db_selftest
 python manage.py db_selftest --cleanup
 ```
 
-
 ## Frontend (React SPA)
+
 - New `frontend/` directory contains a React 18 + MUI single-page app scaffolded per assignment guide.
 - Uses axios with session-based auth and CSRF headers aligned to the Django backend JSON format.
 - Key routes: patient and doctor dashboards via React Router + context-based auth guard.
 - Install deps with `npm install` inside `frontend/`, start dev server via `npm start` (expects backend at `http://localhost:8000`).
+
+### Setup
+
+Following the command line in /frontend
+
+install:
+
+```
+npm install
+```
+
+deploy:
+
+```
+npm start
+```
+
+visit:
+
+```
+http://localhost:3000/login
+```
+

@@ -342,3 +342,9 @@ python manage.py db_selftest
 python manage.py db_selftest --cleanup
 ```
 
+
+## Frontend (React SPA)
+- New `frontend/` directory contains a React 18 + MUI single-page app scaffolded per assignment guide.
+- Uses axios with session-based auth and CSRF headers aligned to the Django backend JSON format.
+- Key routes: patient and doctor dashboards via React Router + context-based auth guard.
+- Install deps with `npm install` inside `frontend/`, start dev server via `npm start` (expects backend at `http://localhost:8000`).

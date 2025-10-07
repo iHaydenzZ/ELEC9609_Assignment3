@@ -353,21 +353,39 @@ python manage.py db_selftest --cleanup
 
 Following the command line in /frontend
 
-install:
+**install:**
 
 ```
 npm install
 ```
 
-deploy:
+**deploy:**
 
 ```
 npm start
 ```
 
-visit:
+**visit:**
 
-```
+```url
 http://localhost:3000/login
+```
+
+
+
+**To avoid cross-origin issue:**
+
+we added proxy in `frontend/package.json`
+
+```json
+"proxy": "http://127.0.0.1:8000"
+```
+
+**environment file added:**
+
+```properties
+REACT_APP_API_BASE_URL=/api
+REACT_APP_POLLING_INTERVAL=30000
+REACT_APP_SESSION_TIMEOUT=1800000
 ```
 

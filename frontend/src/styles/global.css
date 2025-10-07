@@ -5,8 +5,10 @@
 }
 
 body {
-  font-family: 'Roboto', sans-serif;
+  font-family: 'Roboto', 'Helvetica', 'Arial', sans-serif;
   background-color: #f5f5f5;
+  color: #333;
+  line-height: 1.6;
 }
 
 .container {
@@ -29,10 +31,38 @@ body {
   z-index: 9999;
 }
 
+/* Enhanced Button Styles */
+button {
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+
+button:hover {
+  transform: translateY(-1px);
+}
+
+/* Card Shadows */
+.MuiPaper-root {
+  transition: box-shadow 0.3s ease;
+}
+
+.MuiPaper-root:hover {
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
+}
+
+/* Form Input Enhancements */
+.MuiTextField-root {
+  margin-bottom: 16px;
+}
+
 /* Responsive Design */
 @media (max-width: 768px) {
   .container {
     padding: 10px;
+  }
+
+  body {
+    font-size: 14px;
   }
 }
 
@@ -53,4 +83,28 @@ body {
 .fade-exit-active {
   opacity: 0;
   transition: opacity 300ms;
+}
+
+/* Smooth Scroll */
+html {
+  scroll-behavior: smooth;
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: #f1f1f1;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #888;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #555;
 }

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Container, Grid, Paper, Typography } from '@mui/material';
+import { Container, Grid, Paper, Typography, Box, Divider } from '@mui/material';
 import AppointmentSearch from '../components/patient/AppointmentSearch';
 import BookingCalendar from '../components/patient/BookingCalendar';
 import AppointmentList from '../components/patient/AppointmentList';
@@ -30,36 +30,75 @@ const PatientDashboard = () => {
   };
 
   return (
-    <Container maxWidth="lg" sx={{ py: 4 }}>
-      <Typography variant="h4" gutterBottom>
-        Patient Dashboard
-      </Typography>
-      <Grid container spacing={3}>
-        <Grid item xs={12} md={8}>
-          <Paper sx={{ p: 3 }}>
-            <AppointmentSearch onSelectSlot={handleSlotSelect} />
-          </Paper>
+    <Box sx={{ backgroundColor: '#f5f5f5', minHeight: '100vh', py: 4 }}>
+      <Container maxWidth="lg">
+        <Typography
+          variant="h4"
+          gutterBottom
+          sx={{
+            fontWeight: 600,
+            color: '#1976d2',
+            mb: 3
+          }}
+        >
+          Patient Dashboard
+        </Typography>
+        <Grid container spacing={3}>
+          <Grid item xs={12} md={8}>
+            <Paper
+              elevation={2}
+              sx={{
+                p: 3,
+                borderRadius: 2,
+                height: '100%'
+              }}
+            >
+              <Typography variant="h6" gutterBottom sx={{ fontWeight: 600, mb: 2 }}>
+                Search & Book Appointments
+              </Typography>
+              <Divider sx={{ mb: 3 }} />
+              <AppointmentSearch onSelectSlot={handleSlotSelect} />
+            </Paper>
+          </Grid>
+          <Grid item xs={12} md={4}>
+            <Paper
+              elevation={2}
+              sx={{
+                p: 3,
+                mb: 3,
+                borderRadius: 2
+              }}
+            >
+              <Typography variant="h6" gutterBottom sx={{ fontWeight: 600, mb: 2 }}>
+                Calendar
+              </Typography>
+              <Divider sx={{ mb: 3 }} />
+              <BookingCalendar />
+            </Paper>
+            <Paper
+              elevation={2}
+              sx={{
+                p: 3,
+                borderRadius: 2
+              }}
+            >
+              <Typography variant="h6" gutterBottom sx={{ fontWeight: 600, mb: 2 }}>
+                Upcoming Appointments
+              </Typography>
+              <Divider sx={{ mb: 3 }} />
+              <AppointmentList />
+            </Paper>
+          </Grid>
         </Grid>
-        <Grid item xs={12} md={4}>
-          <Paper sx={{ p: 3, mb: 3 }}>
-            <BookingCalendar />
-          </Paper>
-          <Paper sx={{ p: 3 }}>
-            <Typography variant="h6" gutterBottom>
-              Upcoming Appointments
-            </Typography>
-            <AppointmentList />
-          </Paper>
-        </Grid>
-      </Grid>
 
-      <BookingConfirmation
-        open={confirmationOpen}
-        slot={selectedSlot}
-        onConfirm={handleConfirmBooking}
-        onCancel={() => setConfirmationOpen(false)}
-      />
-    </Container>
+        <BookingConfirmation
+          open={confirmationOpen}
+          slot={selectedSlot}
+          onConfirm={handleConfirmBooking}
+          onCancel={() => setConfirmationOpen(false)}
+        />
+      </Container>
+    </Box>
   );
 };
 

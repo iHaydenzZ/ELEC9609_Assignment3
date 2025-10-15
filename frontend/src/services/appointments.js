@@ -11,8 +11,19 @@ export const appointmentsService = {
     return response.data;
   },
 
+  searchAvailableSlots: async (params = {}) => {
+    const response = await api.get('/appointments/available-summary', { params });
+    return response.data;
+  },
+
+  getDoctorSlots: async ({ doctorId, date }) => {
+    const response = await api.get('/appointments/doctor-available-slots', {
+      params: { doctor_id: doctorId, date },
+    });
+    return response.data;
+  },
+
   // Placeholder methods for future enhancements; keep interface stable
-  searchAvailableSlots: async () => ({ data: [] }),
   bookAppointment: async () => ({ data: null }),
   cancelAppointment: async () => ({ data: null }),
   getPatientAppointments: async () => ({ data: [] }),

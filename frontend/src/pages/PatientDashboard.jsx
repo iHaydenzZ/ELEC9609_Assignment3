@@ -10,6 +10,11 @@ import { toast } from 'react-toastify';
 const PatientDashboard = () => {
   const [selectedSlot, setSelectedSlot] = useState(null);
   const [confirmationOpen, setConfirmationOpen] = useState(false);
+  const [selectedDate, setSelectedDate] = useState(new Date());
+
+  const handleDateChange = (date) => {
+    setSelectedDate(date ?? null);
+  };
 
   const handleSlotSelect = (slot) => {
     setSelectedSlot(slot);
@@ -57,7 +62,11 @@ const PatientDashboard = () => {
                 Search & Book Appointments
               </Typography>
               <Divider sx={{ mb: 3 }} />
-              <AppointmentSearch onSelectSlot={handleSlotSelect} />
+              <AppointmentSearch
+                onSelectSlot={handleSlotSelect}
+                selectedDate={selectedDate}
+                onDateChange={handleDateChange}
+              />
             </Paper>
           </Grid>
           <Grid item xs={12} md={4}>
@@ -73,7 +82,7 @@ const PatientDashboard = () => {
                 Calendar
               </Typography>
               <Divider sx={{ mb: 3 }} />
-              <BookingCalendar />
+              <BookingCalendar value={selectedDate} onDateChange={handleDateChange} />
             </Paper>
             <Paper
               elevation={2}

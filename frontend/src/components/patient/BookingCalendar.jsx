@@ -1,10 +1,21 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import Calendar from 'react-calendar';
 import 'react-calendar/dist/Calendar.css';
 import { Box, Typography } from '@mui/material';
 
-const BookingCalendar = ({ onDateChange }) => {
-  const [selectedDate, setSelectedDate] = useState(new Date());
+const BookingCalendar = ({ value, onDateChange }) => {
+  const [selectedDate, setSelectedDate] = useState(value ?? new Date());
+
+  useEffect(() => {
+    if (!value) {
+      return;
+    }
+    const current = selectedDate ? selectedDate.getTime() : null;
+    const incoming = value.getTime();
+    if (current !== incoming) {
+      setSelectedDate(value);
+    }
+  }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleChange = (date) => {
     setSelectedDate(date);

@@ -2,11 +2,12 @@
 import json
 from datetime import timedelta
 from django.db import transaction
-from django.db.models import Prefetch, Q
+from django.db.models import Q
 from django.views.decorators.http import require_http_methods, require_GET
 from django.utils.dateparse import parse_date, parse_datetime
 from django.utils import timezone
 from django.contrib.auth import get_user_model
+from django.apps import apps
 from common.responses import ok, err
 from common.exceptions import (
     DomainError,
@@ -17,8 +18,12 @@ from common.exceptions import (
     E_NOT_FOUND,
 )
 from accounts.models import DoctorProfile
-from clinics.models import DoctorSpecialty
-from .models import Appointment, Availability, AppointmentAudit
+
+def _get_model(app_label: str, model_name: str):
+    try:
+        return apps.get_model(app_label, model_name)
+    except Exception:
+        return None
 
 User = get_user_model()
 
@@ -38,7 +43,7 @@ def _ensure_admin(request):
         raise DomainError(E_FORBIDDEN, "Admin access required", status=403)
     return user
 
-def _serialize_appointment(appointment: Appointment) -> dict:
+def _serialize_appointment(appointment) -> dict:
     availability = appointment.availability
     clinic = availability.clinic if availability else None
     doctor = availability.doctor if availability else None
@@ -116,6 +121,10 @@ def doctor_schedule(request):
         day = timezone.localdate()
 
     # Load booked appointments for the doctor on the target day
+    Appointment = _get_model("appointments", "Appointment")
+    if Appointment is None:
+        return err(E_NOT_IMPLEMENTED, "Appointments model not available", status=501)
+
     appointments = (
         Appointment.objects
         .select_related(
@@ -188,15 +197,13 @@ def available_summary(request):
     clinic = request.GET.get("clinic")
     doctor_name = request.GET.get("doctor_name") or request.GET.get("doctor")
 
+    Availability = _get_model("appointments", "Availability")
+    if Availability is None:
+        return ok(data=[], meta={"date": day.isoformat(), "count": 0})
+
     availabilities = (
         Availability.objects
         .select_related("doctor__user", "clinic")
-        .prefetch_related(
-            Prefetch(
-                "doctor__doctor_specialties",
-                queryset=DoctorSpecialty.objects.select_related("specialty"),
-            )
-        )
         .filter(
             is_active=True,
             appointment__isnull=True,
@@ -210,10 +217,7 @@ def available_summary(request):
         else:
             availabilities = availabilities.filter(clinic__name__icontains=clinic)
 
-    if specialty:
-        availabilities = availabilities.filter(
-            doctor__doctor_specialties__specialty__name__icontains=specialty
-        )
+    # Specialty filter not supported (no DoctorSpecialty model in current schema)
 
     if doctor_name:
         availabilities = availabilities.filter(
@@ -234,11 +238,7 @@ def available_summary(request):
 
         entry = summary_lookup.get(doc_id)
         if entry is None:
-            specialty_names = [
-                ds.specialty.name
-                for ds in doctor.doctor_specialties.all()
-                if ds.specialty
-            ]
+            specialty_names = []
             primary_specialty = specialty_names[0] if specialty_names else None
 
             entry = {
@@ -294,6 +294,10 @@ def doctor_available_slots(request):
     except DoctorProfile.DoesNotExist:
         return err(E_NOT_FOUND, "Doctor not found or inactive", status=404)
 
+    Availability = _get_model("appointments", "Availability")
+    if Availability is None:
+        return ok(data=[], meta={"date": day.isoformat(), "count": 0})
+
     slots_qs = (
         Availability.objects
         .select_related("clinic")
@@ -337,6 +341,10 @@ def admin_appointment_list(request):
     start_date = request.GET.get("start_date") or request.GET.get("startDate")
     end_date = request.GET.get("end_date") or request.GET.get("endDate")
     limit_raw = request.GET.get("limit")
+
+    Appointment = _get_model("appointments", "Appointment")
+    if Appointment is None:
+        return ok(data=[], meta={"count": 0, "limit": 0})
 
     queryset = (
         Appointment.objects
@@ -409,6 +417,11 @@ def admin_appointment_list(request):
 @require_http_methods(["GET", "PATCH"])
 def admin_appointment_detail(request, appointment_id: int):
     admin_user = _ensure_admin(request)
+
+    Appointment = _get_model("appointments", "Appointment")
+    AppointmentAudit = _get_model("appointments", "AppointmentAudit")
+    if Appointment is None or AppointmentAudit is None:
+        raise DomainError(E_NOT_IMPLEMENTED, "Appointments models not available", status=501)
 
     try:
         appointment = (

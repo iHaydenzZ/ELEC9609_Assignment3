@@ -1,6 +1,7 @@
 # accounts/views.py
 import json
 import logging
+from django.utils import timezone
 from django.shortcuts import render, redirect
 from django.contrib import messages
 from django.contrib.auth import get_user_model, authenticate, login as auth_login, logout as auth_logout
@@ -59,7 +60,6 @@ def _serialize_doctor_profile(profile: DoctorProfile) -> dict:
         "bio": profile.bio or "",
         "yearsExperience": profile.years_experience,
         "isActive": profile.is_active,
-        "createdAt": profile.created_at.isoformat() if profile.created_at else None,
     }
 
 @ensure_csrf_cookie  # 给前端设置 csrftoken Cookie，方便后续 AJAX 带上 CSRF 头
@@ -99,6 +99,7 @@ def register(request):
     logger.info("New user registered: %s", user.username)
     return ok({"id": user.id, "username": user.username, "email": user.email, "role": user.role}, status=201)
 
+@csrf_exempt
 @require_POST
 def login(request):
     data = _json_body(request)
@@ -113,7 +114,18 @@ def login(request):
         # 避免泄露具体是邮箱不存在还是密码错误
         return err(E_VALIDATION, "Invalid credentials", status=400)
 
+    # If MFA enabled, require MFA verification first
+    try:
+        mfa_secret = user.mfa_secret
+        if getattr(mfa_secret, 'is_enabled', False):
+            # Stage login and redirect to MFA verify
+            request.session['pending_user_id'] = user.id
+            return ok({"mfaRequired": True, "redirect": "/accounts/mfa/verify/"})
+    except Exception:
+        pass
+
     auth_login(request, user)
+    request.session.setdefault("_first_login_ts", timezone.now().timestamp())
     logger.info("User logged in: %s", user.username)
     return ok({"id": user.id, "username": user.username, "email": user.email, "role": user.role})
 
@@ -302,7 +314,18 @@ def login_view(request):
         form = CustomAuthenticationForm(data=request.POST)
         if form.is_valid():
             user = form.get_user()
+            # If MFA enabled, redirect to MFA verify
+            try:
+                mfa_secret = user.mfa_secret
+                if getattr(mfa_secret, 'is_enabled', False):
+                    request.session['pending_user_id'] = user.id
+                    messages.info(request, 'Please complete MFA verification.')
+                    return redirect('accounts:mfa_verify')
+            except Exception:
+                pass
+
             auth_login(request, user)
+            request.session.setdefault("_first_login_ts", timezone.now().timestamp())
             messages.success(request, f'Welcome back, {user.first_name}!')
             return redirect('dashboard:index')
     else:
@@ -365,26 +388,45 @@ def mfa_disable(request):
 
 def mfa_verify(request):
     """MFA verification during login"""
+    # Template flow: allow staged user id for MFA
     if not request.user.is_authenticated:
-        return redirect('accounts:login')
+        pending_id = request.session.get('pending_user_id')
+        if not pending_id:
+            return redirect('accounts:login')
+        try:
+            staged_user = User.objects.get(id=pending_id)
+        except User.DoesNotExist:
+            return redirect('accounts:login')
+        user_for_form = staged_user
+    else:
+        user_for_form = request.user
     
     # Check if user has MFA enabled
     try:
-        mfa_secret = request.user.mfa_secret
-        if not mfa_secret.is_enabled:
+        mfa_secret = user_for_form.mfa_secret
+        if not getattr(mfa_secret, 'is_enabled', False):
             return redirect('dashboard:index')
-    except MFASecret.DoesNotExist:
+    except (MFASecret.DoesNotExist, AttributeError):
         return redirect('dashboard:index')
     
     if request.method == 'POST':
-        form = MFAVerifyForm(request.user, request.POST)
+        form = MFAVerifyForm(user_for_form, request.POST)
         if form.is_valid():
-            mfa_secret.last_used = timezone.now()
-            mfa_secret.save()
+            # On success, finalize login if staged
+            if not request.user.is_authenticated:
+                auth_login(request, user_for_form)
+            try:
+                mfa_secret = user_for_form.mfa_secret
+                mfa_secret.last_used = timezone.now()
+                mfa_secret.save()
+            except Exception:
+                pass
+            request.session.pop('pending_user_id', None)
+            request.session.setdefault("_first_login_ts", timezone.now().timestamp())
             messages.success(request, 'MFA verification successful!')
             return redirect('dashboard:index')
     else:
-        form = MFAVerifyForm(request.user)
+        form = MFAVerifyForm(user_for_form)
     
     return render(request, 'accounts/mfa_verify.html', {'form': form})
 
@@ -420,6 +462,7 @@ def verify_email_otp(request, user_id):
         form = EmailOTPForm(user, request.POST)
         if form.is_valid():
             auth_login(request, user)
+            request.session.setdefault("_first_login_ts", timezone.now().timestamp())
             messages.success(request, 'Login successful!')
             return redirect('dashboard:index')
     else:

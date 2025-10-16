@@ -2,6 +2,7 @@
 from django.http import Http404
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.utils.deprecation import MiddlewareMixin
+from django.conf import settings
 from django.utils import timezone
 
 from .responses import err
@@ -31,9 +32,16 @@ class SessionIdleTimeoutMiddleware(MiddlewareMixin):
 
         now = timezone.now().timestamp()
         last = request.session.get("_last_touch", now)
+        first_login = request.session.get("_first_login_ts", now)
         request.session["_last_touch"] = now
 
         # If idle longer than cookie age, log out
-        max_age = request.session.get_session_cookie_age()
+        max_age = request.session.get_expiry_age()
         if now - last > max_age:
             request.session.flush()
+
+        # Absolute timeout: regardless of activity, force re-login after ABSOLUTE_SESSION_TIMEOUT seconds
+        absolute_timeout = getattr(settings, "ABSOLUTE_SESSION_TIMEOUT", None)
+        if absolute_timeout is not None:
+            if now - first_login > int(absolute_timeout):
+                request.session.flush()

@@ -93,6 +93,7 @@ MEDIA_ROOT = BASE_DIR / "media"
 # Sessions / CSRF basic settings
 SESSION_COOKIE_AGE = 60 * 60  # 1h
 CSRF_COOKIE_HTTPONLY = False  # let JS read the CSRF cookie
+ABSOLUTE_SESSION_TIMEOUT = 8 * 60 * 60  # 8 hours absolute timeout
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # Password validators (counts toward "simple security measures")
@@ -101,6 +102,8 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator", "OPTIONS": {"min_length": 8}},
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+    # custom strong validator for additional complexity
+    {"NAME": "common.password_validators.StrongPasswordValidator", "OPTIONS": {"min_length": 12}},
 ]
 # Minimal console logging (helps debugging & shows engineering hygiene)
 LOGGING = {

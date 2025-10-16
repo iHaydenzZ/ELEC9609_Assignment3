@@ -1,6 +1,5 @@
 from django.contrib.auth.models import AbstractUser
 from django.db import models
-from django.core.validators import RegexValidator
 from django.utils import timezone
 import secrets
 import pyotp
@@ -13,30 +12,19 @@ class User(AbstractUser):
         ADMIN = "Admin", "Admin"
 
     email = models.EmailField(unique=True)
-    role = models.CharField(
-        max_length=10,
-        choices=Roles.choices,
-        default=Roles.PATIENT,
-        help_text="User role for basic authorization."
-    )
-    created_at = models.DateTimeField(auto_now_add=True)
+    role = models.CharField(max_length=10, choices=Roles.choices, default=Roles.PATIENT)
 
     def __str__(self):
         return f"{self.email} ({self.role})"
 
 class PatientProfile(models.Model):
-    user = models.OneToOneField(
-        User, 
-        on_delete=models.PROTECT, 
-        related_name='patient_profile'
-    )
+    user = models.OneToOneField(User, on_delete=models.PROTECT, related_name='patient_profile')
     full_name = models.TextField()
     dob = models.DateField(null=True, blank=True)
     gender = models.TextField(null=True, blank=True)
     phone = models.TextField(null=True, blank=True)
     insurance_id = models.TextField(null=True, blank=True)
     is_active = models.BooleanField(default=True)
-    created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         constraints = [
@@ -50,20 +38,12 @@ class PatientProfile(models.Model):
         return f"Patient: {self.full_name}"
 
 class DoctorProfile(models.Model):
-    user = models.OneToOneField(
-        User, 
-        on_delete=models.PROTECT, 
-        related_name='doctor_profile'
-    )
+    user = models.OneToOneField(User, on_delete=models.PROTECT, related_name='doctor_profile')
     license_no = models.TextField(null=True, blank=True)
     title = models.TextField(null=True, blank=True)
     bio = models.TextField(null=True, blank=True)
-    years_experience = models.IntegerField(
-        null=True, 
-        blank=True
-    )
+    years_experience = models.IntegerField(null=True, blank=True)
     is_active = models.BooleanField(default=True)
-    created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         constraints = [
@@ -77,64 +57,131 @@ class DoctorProfile(models.Model):
         return f"Doctor: {self.user.email}"
 
 class MFASecret(models.Model):
-    """MFA Secret for TOTP authentication"""
-    user = models.OneToOneField(
-        User,
-        on_delete=models.CASCADE,
-        related_name='mfa_secret'
-    )
+    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='mfa_secret')
     secret_key = models.CharField(max_length=32, unique=True)
     is_enabled = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     last_used = models.DateTimeField(null=True, blank=True)
 
     def generate_secret(self):
-        """Generate a new TOTP secret"""
         self.secret_key = pyotp.random_base32()
         return self.secret_key
 
-    def get_qr_code_url(self):
-        """Get QR code URL for authenticator apps"""
-        totp = pyotp.TOTP(self.secret_key)
-        return totp.provisioning_uri(
-            name=self.user.email,
-            issuer_name="Dental Clinic"
-        )
-
     def verify_token(self, token):
-        """Verify TOTP token"""
-        totp = pyotp.TOTP(self.secret_key)
-        return totp.verify(token, valid_window=1)
+        return pyotp.TOTP(self.secret_key).verify(token, valid_window=1)
+
+    def get_qr_code_url(self):
+        """Return otpauth provisioning URI for QR code generation."""
+        issuer = "ClinicMgmt"
+        label = f"{issuer}:{self.user.email}"
+        return pyotp.totp.TOTP(self.secret_key).provisioning_uri(name=label, issuer_name=issuer)
 
     def __str__(self):
         return f"MFA Secret for {self.user.email}"
 
 class OTPCode(models.Model):
-    """Temporary OTP codes for email-based MFA"""
-    user = models.ForeignKey(
-        User,
-        on_delete=models.CASCADE,
-        related_name='otp_codes'
-    )
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='otp_codes')
     code = models.CharField(max_length=6)
     is_used = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True)
     expires_at = models.DateTimeField()
 
     def save(self, *args, **kwargs):
-        if not self.pk:  # Only on creation
-            self.code = secrets.randbelow(900000) + 100000  # 6-digit code
-            self.expires_at = timezone.now() + timedelta(minutes=5)  # 5 minutes expiry
+        if not self.pk:
+            # Generate 6-digit code; store as zero-padded string
+            self.code = f"{secrets.randbelow(1000000):06d}"
+            # 5-minute expiry window
+            self.expires_at = timezone.now() + timedelta(minutes=5)
         super().save(*args, **kwargs)
 
     def is_valid(self):
-        """Check if OTP is valid and not expired"""
         return not self.is_used and timezone.now() < self.expires_at
 
     def mark_used(self):
-        """Mark OTP as used"""
         self.is_used = True
         self.save()
 
     def __str__(self):
         return f"OTP for {self.user.email}: {self.code}"
+
+# --- Unmanaged models for custom schema medical_appointment ---
+GENDER_CHOICES = (
+    ("Male", "Male"),
+    ("Female", "Female"),
+)
+
+ROLE_CHOICES = (
+    ("Doctor", "Doctor"),
+    ("Patient", "Patient"),
+    ("Admin", "Admin"),
+)
+
+class PatientMA(models.Model):
+    id = models.IntegerField(primary_key=True)
+    name = models.CharField(max_length=30)
+    date_of_birth = models.DateField(null=True, blank=True)
+    email = models.CharField(max_length=300, unique=True)
+    phone = models.CharField(max_length=30)
+    password_hash = models.CharField(max_length=300)
+    gender = models.CharField(max_length=6, choices=GENDER_CHOICES, null=True, blank=True)
+    role = models.CharField(max_length=10, choices=ROLE_CHOICES, null=True, blank=True)
+
+    class Meta:
+        managed = False
+        db_table = "medical_appointment.patient"
+        indexes = [
+            models.Index(fields=['phone'], name='idx_patient_phone'),
+        ]
+
+    def __str__(self):
+        return f"{self.name} <{self.email}>"
+
+class DoctorMA(models.Model):
+    id = models.IntegerField(primary_key=True)
+    name = models.CharField(max_length=30)
+    email = models.CharField(max_length=300, unique=True)
+    phone = models.CharField(max_length=30)
+    password_hash = models.CharField(max_length=300)
+    gender = models.CharField(max_length=6, choices=GENDER_CHOICES, null=True, blank=True)
+    role = models.CharField(max_length=10, choices=ROLE_CHOICES, null=True, blank=True)
+    specialty = models.ForeignKey(
+        'clinics.SpecialtyMA',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        db_column='specialty_id',
+        related_name='doctors_ma'
+    )
+    experience = models.CharField(max_length=300, null=True, blank=True)
+
+    class Meta:
+        managed = False
+        db_table = "medical_appointment.doctor"
+        indexes = [
+            models.Index(fields=['phone'], name='idx_doctor_phone'),
+        ]
+
+    def __str__(self):
+        return f"{self.name} <{self.email}>"
+
+class AdminMA(models.Model):
+    id = models.IntegerField(primary_key=True)
+    name = models.CharField(max_length=30)
+    email = models.CharField(max_length=300, unique=True)
+    password_hash = models.CharField(max_length=300)
+    role = models.CharField(max_length=10, choices=ROLE_CHOICES, null=True, blank=True)
+    doctor = models.ForeignKey(
+        'accounts.DoctorMA',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        db_column='doctor_id',
+        related_name='admins_ma'
+    )
+
+    class Meta:
+        managed = False
+        db_table = "medical_appointment.admin"
+
+    def __str__(self):
+        return f"Admin: {self.name}"

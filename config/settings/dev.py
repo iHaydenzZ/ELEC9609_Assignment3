@@ -1,5 +1,6 @@
 # config/settings/dev.py
 from .base import *
+DATABASES['default']['DISABLE_SERVER_SIDE_CURSORS'] = True
 import os
 
 DEBUG = True
@@ -14,3 +15,4 @@ DB_USER='postgres'
 DB_PASSWORD='postgres'
 DB_HOST='localhost'
 DB_PORT=5432
+

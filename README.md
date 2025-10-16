@@ -127,112 +127,46 @@ dental_app/
 
 ```
 
-## Xin Zhang (B. Database & Security — Completed)
+## Database & Security
+### Dental Appointment Scheduling DB (PostgreSQL)
+Target database (from Django settings):
+- Name: `clinic_management`
+- User: `postgres`
+- Password: `postgres`
+- Host: `localhost`
+- Port: `5432`
 
-### Database Setup (PostgreSQL)
-- **Database Engine**: PostgreSQL 15 (replaces SQLite)
-- **Database Name**: `clinic_management`
-- **Configuration**: Updated `config/settings/base.py` to use PostgreSQL with environment variable support
-- **Dependencies**: Added `psycopg2-binary>=2.9.0` to `requirements.txt`
+###Install PostgreSQL
+- macOS (Homebrew):
+`brew install postgresql@15`
+`brew services start postgresql@15`
+`psql --version`
 
-### Models Implementation (Completed)
-- **`accounts/`**: 
-  - `User(AbstractUser)` with roles (`Patient`, `Doctor`, `Admin`)
-  - `PatientProfile` (OneToOne → User)
-  - `DoctorProfile` (OneToOne → User)
-- **`clinics/`**: 
-  - `Clinic`, `Specialty`
-  - `DoctorClinic` (Many-to-Many junction)
-  - `DoctorSpecialty` (Many-to-Many junction)
-- **`appointments/`**: 
-  - `Availability` (doctor availability slots)
-  - `Appointment` (UNIQUE per availability slot)
-  - `AppointmentAudit` (audit logging)
+- Windows
+download installer from https://www.postgresql.org/download/windows/
 
-### Database Schema Features
-- **Data Integrity**: Constraints, indexes, and validation rules as per PostgreSQL schema
-- **Payment Tracking**: Fee tracking, billing status, and external references
-- **Audit Trail**: Complete appointment audit logging
-- **Role Consistency**: Database triggers ensure user role consistency
+###Create/reset the project database
+`cd ../ELEC9609/Project/Thu-13-16-06`
+`export PGPASSWORD=postgres`
+`dropdb -h localhost -p 5432 -U postgres clinic_management || true`
+`psql -h localhost -p 5432 -U postgres -d postgres -c "SELECT pg_terminate_backend(pid) FROM`
+`pg_stat_activity WHERE datname='clinic_management' AND pid <> pg_backend_pid();" || true`
+`dropdb -h localhost -p 5432 -U postgres clinic_management || true`
+`createdb -h localhost -p 5432 -U postgres clinic_management`
 
-### Setup Commands (Completed)
-```bash
-# Install PostgreSQL dependencies
-pip install -r requirements.txt
+###Initialize the schema
+`psql -h localhost -p 5432 -U postgres -d clinic_management -f docs/db/init.sql`
 
-# Create database (PostgreSQL)
-createdb clinic_management
+Export data to JSON for teammates:
+`python3 manage.py dumpdata accounts --indent 2 > docs/db/dumps/accounts.json`
+`python3 manage.py dumpdata clinics --indent 2  > docs/db/dumps/clinics.json`
+`python3 manage.py dumpdata appointments --indent 2 > docs/db/dumps/appointments.json`
 
-# Generate migrations
-python manage.py makemigrations accounts
-python manage.py makemigrations clinics  
-python manage.py makemigrations appointments
-
-# Apply migrations
-python manage.py migrate
-```
-
-### Data Export / Import (Fixtures)
-
-Use Django fixtures to export/import data.
-
-- Export only project apps (bash):
-```bash
-python manage.py dumpdata accounts clinics appointments \
-  --natural-foreign --natural-primary --indent=2 > data_min.json
-```
-
-- Export everything except system tables (bash):
-```bash
-python manage.py dumpdata \
-  --exclude=contenttypes \
-  --exclude=auth.permission \
-  --exclude=admin.logentry \
-  --exclude=sessions \
-  --natural-foreign --natural-primary \
-  --indent=2 > backup_YYYYMMDD.json
-```
-
-- Import data (run after migrate):
-```bash
-python manage.py migrate
-python manage.py loaddata backup_YYYYMMDD.json
-# or per app fixtures
-python manage.py loaddata accounts/fixtures/seed.json clinics/fixtures/seed.json appointments/fixtures/seed.json
-```
-
-- Windows PowerShell examples:
-```powershell
-# Export minimal apps data
-python manage.py dumpdata accounts clinics appointments `
-  --natural-foreign --natural-primary --indent 2 > .\fixtures_backup.json
-
-# Reset data but keep schema
-python manage.py flush --no-input
-
-# Load seed data
-python manage.py migrate
-python manage.py loaddata .\accounts\fixtures\seed.json .\clinics\fixtures\seed.json .\appointments\fixtures\seed.json
-```
-
-Recommended fixture locations (auto-discovered by Django):
-```
-accounts/fixtures/seed.json
-clinics/fixtures/seed.json
-appointments/fixtures/seed.json
-```
-
-### Database Testing (Completed)
-- **Connection Test**: `python manage.py check` - No issues found
-- **Table Verification**: All 19 tables created successfully
-- **Model Import Test**: Database connection and model imports working
-- **Schema Validation**: Matches PostgreSQL schema from `create database.md`
-
-#### Next Steps
-- **APIs**  
-  - In `accounts/views.py`: implement register, login, logout, activate, MFA (see `docs/api.md`).  
-  - In `clinics/views.py` and `appointments/views.py`: fill in real data flows.
-
+Import data to JSON for teammates:
+`python3 manage.py migrate`
+`python3 manage.py loaddata docs/db/dumps/accounts.json`
+`python3 manage.py loaddata docs/db/dumps/clinics.json`
+`python3 manage.py loaddata docs/db/dumps/appointments.json`
 
 ### C. Frontend & Modern Web — Suggested Next Steps
 

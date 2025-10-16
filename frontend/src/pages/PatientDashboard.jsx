@@ -8,6 +8,7 @@ import { appointmentsService } from '../services/appointments';
 import { toast } from 'react-toastify';
 
 const PatientDashboard = () => {
+  // const [state, setState] = useState(initialValue)
   const [selectedSlot, setSelectedSlot] = useState(null);
   const [confirmationOpen, setConfirmationOpen] = useState(false);
   const [selectedDate, setSelectedDate] = useState(new Date());

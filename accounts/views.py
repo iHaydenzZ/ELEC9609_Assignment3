@@ -5,16 +5,17 @@ from django.shortcuts import render, redirect
 from django.contrib import messages
 from django.contrib.auth import get_user_model, authenticate, login as auth_login, logout as auth_logout
 from django.contrib.auth.decorators import login_required
-from django.views.decorators.http import require_GET, require_POST
+from django.views.decorators.http import require_GET, require_POST, require_http_methods
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.validators import EmailValidator
 from django.contrib.auth.password_validation import validate_password
 from django.views.decorators.csrf import csrf_exempt
+from django.db import transaction
 from common.responses import ok, err
-from common.exceptions import DomainError, E_VALIDATION, E_AUTH_REQUIRED, E_CONFLICT
+from common.exceptions import DomainError, E_VALIDATION, E_AUTH_REQUIRED, E_CONFLICT, E_FORBIDDEN, E_NOT_FOUND
 from .forms import CustomUserCreationForm, CustomAuthenticationForm, MFAEnableForm, MFAVerifyForm, EmailOTPForm
-from .models import MFASecret, OTPCode
+from .models import MFASecret, OTPCode, DoctorProfile
 
 logger = logging.getLogger(__name__)
 User = get_user_model()
@@ -33,6 +34,33 @@ def _require_fields(data: dict, fields: list[str]):
     missing = [f for f in fields if not data.get(f)]
     if missing:
         raise DomainError(E_VALIDATION, f"Missing fields: {', '.join(missing)}", status=400)
+
+def _ensure_admin(request):
+    """Ensure the requester is an authenticated admin user."""
+    user = getattr(request, "user", None)
+    if user is None or not user.is_authenticated:
+        raise DomainError(E_AUTH_REQUIRED, "Login required", status=401)
+    if getattr(user, "role", None) != User.Roles.ADMIN:
+        raise DomainError(E_FORBIDDEN, "Admin access required", status=403)
+    return user
+
+def _serialize_doctor_profile(profile: DoctorProfile) -> dict:
+    """Serialize doctor profile and related user fields for API responses."""
+    user = profile.user
+    return {
+        "id": profile.id,
+        "userId": user.id,
+        "email": user.email,
+        "firstName": user.first_name or "",
+        "lastName": user.last_name or "",
+        "fullName": user.get_full_name(),
+        "title": profile.title or "",
+        "licenseNo": profile.license_no or "",
+        "bio": profile.bio or "",
+        "yearsExperience": profile.years_experience,
+        "isActive": profile.is_active,
+        "createdAt": profile.created_at.isoformat() if profile.created_at else None,
+    }
 
 @ensure_csrf_cookie  # 给前端设置 csrftoken Cookie，方便后续 AJAX 带上 CSRF 头
 @require_GET
@@ -102,6 +130,150 @@ def me(request):
         raise DomainError(E_AUTH_REQUIRED, "Login required", status=401)
     u = request.user
     return ok({"id": u.id, "username": u.username, "email": u.email, "role": getattr(u, "role", None)})
+
+@require_GET
+def admin_doctor_list(request):
+    _ensure_admin(request)
+    doctors = (
+        DoctorProfile.objects
+        .select_related("user")
+        .order_by("user__last_name", "user__first_name", "user__email")
+    )
+    data = [_serialize_doctor_profile(doc) for doc in doctors]
+    return ok(data=data, meta={"count": len(data)})
+
+@require_http_methods(["GET", "PATCH", "PUT"])
+def admin_doctor_detail(request, doctor_id: int):
+    _ensure_admin(request)
+    try:
+        doctor = (
+            DoctorProfile.objects
+            .select_related("user")
+            .get(pk=doctor_id)
+        )
+    except DoctorProfile.DoesNotExist:
+        raise DomainError(E_NOT_FOUND, "Doctor not found", status=404)
+
+    if request.method == "GET":
+        return ok(data=_serialize_doctor_profile(doctor))
+
+    data = _json_body(request)
+    if not isinstance(data, dict):
+        raise DomainError(E_VALIDATION, "Invalid payload", status=400)
+
+    def extract(payload, *keys):
+        for key in keys:
+            if key in payload:
+                return True, payload[key]
+        return False, None
+
+    user = doctor.user
+    user_dirty = False
+    profile_dirty = False
+    user_update_fields: set[str] = set()
+    profile_update_fields: set[str] = set()
+
+    found, raw_email = extract(data, "email")
+    if found:
+        email = (raw_email or "").strip().lower()
+        if not email:
+            raise DomainError(E_VALIDATION, "Email cannot be empty", status=400)
+        if email != user.email:
+            if User.objects.filter(email=email).exclude(pk=user.pk).exists():
+                raise DomainError(E_CONFLICT, "Email already registered", status=409)
+            if User.objects.filter(username=email).exclude(pk=user.pk).exists():
+                raise DomainError(E_CONFLICT, "Username already taken", status=409)
+            user.email = email
+            user.username = email
+            user_dirty = True
+            user_update_fields.update({"email", "username"})
+
+    found, raw_first = extract(data, "firstName", "first_name")
+    if found:
+        user.first_name = (raw_first or "").strip()
+        user_dirty = True
+        user_update_fields.add("first_name")
+
+    found, raw_last = extract(data, "lastName", "last_name")
+    if found:
+        user.last_name = (raw_last or "").strip()
+        user_dirty = True
+        user_update_fields.add("last_name")
+
+    found, raw_title = extract(data, "title")
+    if found:
+        if raw_title is None:
+            doctor.title = None
+        else:
+            doctor.title = str(raw_title).strip()
+        profile_dirty = True
+        profile_update_fields.add("title")
+
+    found, raw_license = extract(data, "licenseNo", "license_no")
+    if found:
+        if raw_license is None:
+            doctor.license_no = None
+        else:
+            doctor.license_no = str(raw_license).strip()
+        profile_dirty = True
+        profile_update_fields.add("license_no")
+
+    found, raw_bio = extract(data, "bio")
+    if found:
+        if raw_bio is None:
+            doctor.bio = None
+        else:
+            doctor.bio = str(raw_bio).strip()
+        profile_dirty = True
+        profile_update_fields.add("bio")
+
+    found, raw_years = extract(data, "yearsExperience", "years_experience")
+    if found:
+        if raw_years in (None, ""):
+            doctor.years_experience = None
+        else:
+            try:
+                years = int(raw_years)
+            except (TypeError, ValueError):
+                raise DomainError(E_VALIDATION, "years_experience must be a non-negative integer", status=400)
+            if years < 0:
+                raise DomainError(E_VALIDATION, "years_experience must be non-negative", status=400)
+            doctor.years_experience = years
+        profile_dirty = True
+        profile_update_fields.add("years_experience")
+
+    found, raw_active = extract(data, "isActive", "is_active")
+    if found:
+        if isinstance(raw_active, bool):
+            is_active = raw_active
+        elif raw_active is None or (isinstance(raw_active, str) and not raw_active.strip()):
+            raise DomainError(E_VALIDATION, "is_active cannot be empty", status=400)
+        else:
+            is_active = str(raw_active).strip().lower() in {"1", "true", "yes", "y", "on"}
+        doctor.is_active = is_active
+        profile_dirty = True
+        profile_update_fields.add("is_active")
+
+    if not (user_dirty or profile_dirty):
+        return ok(data=_serialize_doctor_profile(doctor))
+
+    with transaction.atomic():
+        if user_dirty:
+            if user_update_fields:
+                user.save(update_fields=list(user_update_fields))
+            else:
+                user.save()
+        if profile_dirty:
+            if profile_update_fields:
+                doctor.save(update_fields=list(profile_update_fields))
+            else:
+                doctor.save()
+    doctor = (
+        DoctorProfile.objects
+        .select_related("user")
+        .get(pk=doctor.pk)
+    )
+    return ok(data=_serialize_doctor_profile(doctor))
 
 # Template-based views for web interface
 def register_view(request):

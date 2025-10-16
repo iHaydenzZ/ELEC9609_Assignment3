@@ -9,6 +9,8 @@ urlpatterns = [
     path("auth/login", views.login, name="login"),
     path("auth/logout", views.logout, name="logout"),
     path("auth/me", views.me, name="me"),
+    path("admin/doctors", views.admin_doctor_list, name="admin-doctor-list"),
+    path("admin/doctors/<int:doctor_id>", views.admin_doctor_detail, name="admin-doctor-detail"),
     
     # Template-based views
     path("register/", views.register_view, name="register"),

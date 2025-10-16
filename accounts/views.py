@@ -13,6 +13,7 @@ from django.core.validators import EmailValidator
 from django.contrib.auth.password_validation import validate_password
 from django.views.decorators.csrf import csrf_exempt
 from django.db import transaction
+from django.db import IntegrityError
 from common.responses import ok, err
 from common.exceptions import DomainError, E_VALIDATION, E_AUTH_REQUIRED, E_CONFLICT, E_FORBIDDEN, E_NOT_FOUND
 from .forms import CustomUserCreationForm, CustomAuthenticationForm, MFAEnableForm, MFAVerifyForm, EmailOTPForm
@@ -94,7 +95,17 @@ def register(request):
         return err(E_VALIDATION, "; ".join(e.messages), status=400)
 
     # 4) 创建用户（默认角色 PATIENT；accounts.User 中 role 有默认值）
-    user = User.objects.create_user(username=email, email=email, password=password, first_name=name)
+    try:
+        with transaction.atomic():
+            user = User.objects.create_user(
+                username=email,
+                email=email,
+                password=password,
+                first_name=name,
+            )
+    except IntegrityError:
+        # 双重防线：并发或其他唯一性导致的冲突
+        raise DomainError(E_CONFLICT, "Email already registered", status=409)
 
     logger.info("New user registered: %s", user.username)
     return ok({"id": user.id, "username": user.username, "email": user.email, "role": user.role}, status=201)

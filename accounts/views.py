@@ -15,10 +15,13 @@ from django.views.decorators.csrf import csrf_exempt
 from django.db import transaction
 from django.db import IntegrityError
 from django.db import connection
+from django.db.utils import OperationalError, ProgrammingError
 from django.conf import settings
 from common.responses import ok, err
 from common.exceptions import DomainError, E_VALIDATION, E_AUTH_REQUIRED, E_CONFLICT, E_FORBIDDEN, E_NOT_FOUND
 from .forms import CustomUserCreationForm, CustomAuthenticationForm, MFAEnableForm, MFAVerifyForm, EmailOTPForm
+from .models import MFASecret, OTPCode, DoctorMA
+from clinics.models import SpecialtyMA
 from .models import MFASecret, OTPCode, DoctorProfile, PatientMA, DoctorMA
 
 logger = logging.getLogger(__name__)
@@ -48,21 +51,23 @@ def _ensure_admin(request):
         raise DomainError(E_FORBIDDEN, "Admin access required", status=403)
     return user
 
-def _serialize_doctor_profile(profile: DoctorProfile) -> dict:
-    """Serialize doctor profile and related user fields for API responses."""
-    user = profile.user
+def _serialize_doctor_profile(doctor: DoctorMA) -> dict:
+    """Serialize unmanaged DoctorMA records into API-friendly payloads."""
+    specialty = getattr(doctor, "specialty", None)
     return {
-        "id": profile.id,
-        "userId": user.id,
-        "email": user.email,
-        "firstName": user.first_name or "",
-        "lastName": user.last_name or "",
-        "fullName": user.get_full_name(),
-        "title": profile.title or "",
-        "licenseNo": profile.license_no or "",
-        "bio": profile.bio or "",
-        "yearsExperience": profile.years_experience,
-        "isActive": profile.is_active,
+        "id": doctor.id,
+        "name": doctor.name,
+        "email": doctor.email,
+        "phone": doctor.phone,
+        "gender": doctor.gender,
+        "role": doctor.role,
+        "experience": doctor.experience,
+        "specialty": {
+            "id": getattr(specialty, "id", None),
+            "name": getattr(specialty, "name", None),
+            "description": getattr(specialty, "description", None),
+            "fee": getattr(specialty, "fee", None),
+        } if specialty else None,
     }
 
 @ensure_csrf_cookie  # 给前端设置 csrftoken Cookie，方便后续 AJAX 带上 CSRF 头
@@ -203,11 +208,29 @@ def me(request):
 @require_GET
 def admin_doctor_list(request):
     _ensure_admin(request)
-    doctors = (
-        DoctorProfile.objects
-        .select_related("user")
-        .order_by("user__last_name", "user__first_name", "user__email")
-    )
+    try:
+        doctors = list(
+            DoctorMA.objects
+            .select_related("specialty")
+            .order_by("name", "email")
+        )
+    except (ProgrammingError, OperationalError) as exc:
+        message = str(exc)
+        pgcode = getattr(exc, "pgcode", None)
+        if (
+            pgcode == "42P01"
+            or ("does not exist" in message)
+            or ("relation" in message)
+        ):
+            logger.warning("Legacy doctor table missing, returning empty list: %s", message)
+            return ok(
+                data=[],
+                meta={
+                    "count": 0,
+                    "warning": "Legacy medical_appointment.* tables not found; doctor list is empty.",
+                },
+            )
+        raise
     data = [_serialize_doctor_profile(doc) for doc in doctors]
     return ok(data=data, meta={"count": len(data)})
 
@@ -216,12 +239,27 @@ def admin_doctor_detail(request, doctor_id: int):
     _ensure_admin(request)
     try:
         doctor = (
-            DoctorProfile.objects
-            .select_related("user")
+            DoctorMA.objects
+            .select_related("specialty")
             .get(pk=doctor_id)
         )
-    except DoctorProfile.DoesNotExist:
+    except DoctorMA.DoesNotExist:
         raise DomainError(E_NOT_FOUND, "Doctor not found", status=404)
+    except (ProgrammingError, OperationalError) as exc:
+        message = str(exc)
+        pgcode = getattr(exc, "pgcode", None)
+        if (
+            pgcode == "42P01"
+            or ("does not exist" in message)
+            or ("relation" in message)
+        ):
+            logger.warning("Legacy doctor table missing when fetching detail: %s", message)
+            raise DomainError(
+                E_NOT_FOUND,
+                "Legacy medical_appointment.* tables not found; cannot fetch doctor detail.",
+                status=503,
+            )
+        raise
 
     if request.method == "GET":
         return ok(data=_serialize_doctor_profile(doctor))
@@ -230,118 +268,89 @@ def admin_doctor_detail(request, doctor_id: int):
     if not isinstance(data, dict):
         raise DomainError(E_VALIDATION, "Invalid payload", status=400)
 
-    def extract(payload, *keys):
-        for key in keys:
-            if key in payload:
-                return True, payload[key]
-        return False, None
+    updates: list[str] = []
+    valid_roles = {value for value, _ in DoctorMA._meta.get_field("role").choices if value}
+    valid_genders = {value for value, _ in DoctorMA._meta.get_field("gender").choices if value}
 
-    user = doctor.user
-    user_dirty = False
-    profile_dirty = False
-    user_update_fields: set[str] = set()
-    profile_update_fields: set[str] = set()
+    if "name" in data:
+        new_name = (data.get("name") or "").strip()
+        if not new_name:
+            raise DomainError(E_VALIDATION, "name cannot be empty", status=400)
+        if new_name != doctor.name:
+            doctor.name = new_name
+            updates.append("name")
 
-    found, raw_email = extract(data, "email")
-    if found:
-        email = (raw_email or "").strip().lower()
-        if not email:
-            raise DomainError(E_VALIDATION, "Email cannot be empty", status=400)
-        if email != user.email:
-            if User.objects.filter(email=email).exclude(pk=user.pk).exists():
+    if "email" in data:
+        new_email = (data.get("email") or "").strip().lower()
+        if not new_email:
+            raise DomainError(E_VALIDATION, "email cannot be empty", status=400)
+        if new_email != doctor.email:
+            if DoctorMA.objects.filter(email__iexact=new_email).exclude(pk=doctor.pk).exists():
                 raise DomainError(E_CONFLICT, "Email already registered", status=409)
-            if User.objects.filter(username=email).exclude(pk=user.pk).exists():
-                raise DomainError(E_CONFLICT, "Username already taken", status=409)
-            user.email = email
-            user.username = email
-            user_dirty = True
-            user_update_fields.update({"email", "username"})
+            doctor.email = new_email
+            updates.append("email")
 
-    found, raw_first = extract(data, "firstName", "first_name")
-    if found:
-        user.first_name = (raw_first or "").strip()
-        user_dirty = True
-        user_update_fields.add("first_name")
+    if "phone" in data:
+        new_phone = (data.get("phone") or "").strip()
+        if not new_phone:
+            raise DomainError(E_VALIDATION, "phone cannot be empty", status=400)
+        if new_phone != doctor.phone:
+            doctor.phone = new_phone
+            updates.append("phone")
 
-    found, raw_last = extract(data, "lastName", "last_name")
-    if found:
-        user.last_name = (raw_last or "").strip()
-        user_dirty = True
-        user_update_fields.add("last_name")
+    if "role" in data:
+        new_role = (data.get("role") or "").strip()
+        if new_role and new_role not in valid_roles:
+            raise DomainError(E_VALIDATION, "Invalid role value", status=400)
+        if new_role != (doctor.role or ""):
+            doctor.role = new_role or None
+            updates.append("role")
 
-    found, raw_title = extract(data, "title")
-    if found:
-        if raw_title is None:
-            doctor.title = None
-        else:
-            doctor.title = str(raw_title).strip()
-        profile_dirty = True
-        profile_update_fields.add("title")
+    if "gender" in data:
+        new_gender = (data.get("gender") or "").strip()
+        if new_gender and new_gender not in valid_genders:
+            raise DomainError(E_VALIDATION, "Invalid gender value", status=400)
+        if new_gender != (doctor.gender or ""):
+            doctor.gender = new_gender or None
+            updates.append("gender")
 
-    found, raw_license = extract(data, "licenseNo", "license_no")
-    if found:
-        if raw_license is None:
-            doctor.license_no = None
-        else:
-            doctor.license_no = str(raw_license).strip()
-        profile_dirty = True
-        profile_update_fields.add("license_no")
+    if "experience" in data:
+        new_experience = (data.get("experience") or "").strip()
+        if new_experience != (doctor.experience or ""):
+            doctor.experience = new_experience or None
+            updates.append("experience")
 
-    found, raw_bio = extract(data, "bio")
-    if found:
-        if raw_bio is None:
-            doctor.bio = None
-        else:
-            doctor.bio = str(raw_bio).strip()
-        profile_dirty = True
-        profile_update_fields.add("bio")
+    specialty_payload = None
+    if "specialtyId" in data or "specialty_id" in data:
+        specialty_payload = data.get("specialtyId", data.get("specialty_id"))
+    elif isinstance(data.get("specialty"), dict):
+        specialty_payload = data["specialty"].get("id")
 
-    found, raw_years = extract(data, "yearsExperience", "years_experience")
-    if found:
-        if raw_years in (None, ""):
-            doctor.years_experience = None
+    if specialty_payload is not None:
+        if specialty_payload in ("", None):
+            if doctor.specialty_id is not None:
+                doctor.specialty = None
+                updates.append("specialty")
         else:
             try:
-                years = int(raw_years)
+                specialty_id = int(specialty_payload)
             except (TypeError, ValueError):
-                raise DomainError(E_VALIDATION, "years_experience must be a non-negative integer", status=400)
-            if years < 0:
-                raise DomainError(E_VALIDATION, "years_experience must be non-negative", status=400)
-            doctor.years_experience = years
-        profile_dirty = True
-        profile_update_fields.add("years_experience")
+                raise DomainError(E_VALIDATION, "specialtyId must be an integer", status=400)
+            try:
+                specialty = SpecialtyMA.objects.get(pk=specialty_id)
+            except SpecialtyMA.DoesNotExist:
+                raise DomainError(E_NOT_FOUND, "Specialty not found", status=404)
+            if doctor.specialty_id != specialty.id:
+                doctor.specialty = specialty
+                updates.append("specialty")
 
-    found, raw_active = extract(data, "isActive", "is_active")
-    if found:
-        if isinstance(raw_active, bool):
-            is_active = raw_active
-        elif raw_active is None or (isinstance(raw_active, str) and not raw_active.strip()):
-            raise DomainError(E_VALIDATION, "is_active cannot be empty", status=400)
-        else:
-            is_active = str(raw_active).strip().lower() in {"1", "true", "yes", "y", "on"}
-        doctor.is_active = is_active
-        profile_dirty = True
-        profile_update_fields.add("is_active")
-
-    if not (user_dirty or profile_dirty):
+    if not updates:
         return ok(data=_serialize_doctor_profile(doctor))
 
     with transaction.atomic():
-        if user_dirty:
-            if user_update_fields:
-                user.save(update_fields=list(user_update_fields))
-            else:
-                user.save()
-        if profile_dirty:
-            if profile_update_fields:
-                doctor.save(update_fields=list(profile_update_fields))
-            else:
-                doctor.save()
-    doctor = (
-        DoctorProfile.objects
-        .select_related("user")
-        .get(pk=doctor.pk)
-    )
+        doctor.save(update_fields=updates)
+
+    doctor.refresh_from_db()
     return ok(data=_serialize_doctor_profile(doctor))
 
 # Template-based views for web interface

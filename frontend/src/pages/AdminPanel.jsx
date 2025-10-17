@@ -11,7 +11,6 @@ import {
   DialogTitle,
   Divider,
   FormControl,
-  FormControlLabel,
   InputLabel,
   List,
   ListItemButton,
@@ -20,7 +19,6 @@ import {
   Paper,
   Select,
   Stack,
-  Switch,
   Table,
   TableBody,
   TableCell,
@@ -43,10 +41,8 @@ const DOCTOR_SIDEBAR_ITEMS = [
 
 const APPOINTMENT_STATUS_OPTIONS = [
   { value: 'all', label: 'All statuses' },
-  { value: 'scheduled', label: 'Scheduled' },
-  { value: 'completed', label: 'Completed' },
-  { value: 'canceled', label: 'Canceled' },
-  { value: 'no_show', label: 'No Show' },
+  { value: 'waiting', label: 'Waiting' },
+  { value: 'finished', label: 'Finished' },
 ];
 
 const BILLING_STATUS_OPTIONS = [
@@ -56,10 +52,8 @@ const BILLING_STATUS_OPTIONS = [
 ];
 
 const statusColorMap = {
-  scheduled: 'info',
-  completed: 'success',
-  canceled: 'default',
-  no_show: 'warning',
+  waiting: 'info',
+  finished: 'success',
 };
 
 const billingColorMap = {
@@ -102,35 +96,37 @@ const formatDateTime = (isoString) => {
   return date.toLocaleString();
 };
 
-const formatCurrency = (cents, currency = 'AUD') => {
-  const amount = (Number(cents) || 0) / 100;
+const formatCurrency = (amount, currency = 'AUD') => {
+  const value = Number(amount);
+  if (Number.isNaN(value)) {
+    return `${currency} 0.00`;
+  }
   try {
-    return new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(amount);
+    return new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(value);
   } catch {
-    return `${currency} ${amount.toFixed(2)}`;
+    return `${currency} ${value.toFixed(2)}`;
   }
 };
 
-const buildInitialFormState = () => ({
-  firstName: '',
-  lastName: '',
+const buildDoctorFormState = () => ({
+  name: '',
   email: '',
-  title: '',
-  licenseNo: '',
-  yearsExperience: '',
-  bio: '',
-  isActive: true,
+  phone: '',
+  gender: '',
+  role: 'Doctor',
+  experience: '',
+  specialtyId: '',
 });
 
 const buildAppointmentFormState = (appointment) => ({
-  status: appointment?.status || 'scheduled',
+  status: appointment?.status || 'waiting',
   billingStatus: appointment?.billingStatus || 'unpaid',
-  feeCents:
-    typeof appointment?.feeCents === 'number' && !Number.isNaN(appointment.feeCents)
-      ? String(appointment.feeCents)
+  fee:
+    appointment?.fee !== undefined && appointment?.fee !== null && !Number.isNaN(Number(appointment.fee))
+      ? String(appointment.fee)
       : '',
+  currency: appointment?.currency || 'AUD',
   paidAt: toDateTimeLocal(appointment?.paidAt),
-  externalRef: appointment?.externalRef || '',
 });
 
 const AdminPanel = () => {
@@ -138,7 +134,7 @@ const AdminPanel = () => {
   const [doctors, setDoctors] = useState([]);
   const [doctorsLoading, setDoctorsLoading] = useState(true);
   const [selectedDoctor, setSelectedDoctor] = useState(null);
-  const [formState, setFormState] = useState(buildInitialFormState);
+  const [formState, setFormState] = useState(buildDoctorFormState);
   const [doctorSaving, setDoctorSaving] = useState(false);
   const [appointments, setAppointments] = useState([]);
   const [appointmentsLoading, setAppointmentsLoading] = useState(false);
@@ -219,20 +215,19 @@ const AdminPanel = () => {
   const handleDoctorEdit = (doctor) => {
     setSelectedDoctor(doctor);
     setFormState({
-      firstName: doctor.firstName || '',
-      lastName: doctor.lastName || '',
+      name: doctor.name || '',
       email: doctor.email || '',
-      title: doctor.title || '',
-      licenseNo: doctor.licenseNo || '',
-      yearsExperience: typeof doctor.yearsExperience === 'number' ? String(doctor.yearsExperience) : '',
-      bio: doctor.bio || '',
-      isActive: Boolean(doctor.isActive),
+      phone: doctor.phone || '',
+      gender: doctor.gender || '',
+      role: doctor.role || 'Doctor',
+      experience: doctor.experience || '',
+      specialtyId: doctor.specialty?.id ? String(doctor.specialty.id) : '',
     });
   };
 
   const handleDoctorDialogClose = () => {
     setSelectedDoctor(null);
-    setFormState(buildInitialFormState());
+    setFormState(buildDoctorFormState());
   };
 
   const handleDoctorFieldChange = (field) => (event) => {
@@ -242,43 +237,88 @@ const AdminPanel = () => {
     }));
   };
 
-  const handleDoctorToggleActive = (event) => {
-    setFormState((prev) => ({
-      ...prev,
-      isActive: event.target.checked,
-    }));
-  };
-
   const handleDoctorSubmit = async () => {
     if (!selectedDoctor) {
       return;
     }
 
-    const yearsValue = formState.yearsExperience === '' ? null : Number(formState.yearsExperience);
-    if (yearsValue !== null && (Number.isNaN(yearsValue) || yearsValue < 0)) {
-      toast.error('Years of experience must be a non-negative number');
+    const trimmedName = formState.name.trim();
+    const trimmedEmail = formState.email.trim();
+    const trimmedPhone = formState.phone.trim();
+    const normalizedGender = formState.gender.trim();
+    const normalizedRole = (formState.role || 'Doctor').trim() || 'Doctor';
+    const trimmedExperience = formState.experience.trim();
+    const specialtyInput = formState.specialtyId.trim();
+
+    if (!trimmedName) {
+      toast.error('Name is required');
+      return;
+    }
+
+    if (!trimmedEmail) {
+      toast.error('Email is required');
+      return;
+    }
+
+    if (!trimmedPhone) {
+      toast.error('Phone is required');
+      return;
+    }
+
+    if (normalizedGender && !['Male', 'Female'].includes(normalizedGender)) {
+      toast.error('Gender must be "Male" or "Female"');
+      return;
+    }
+
+    if (normalizedRole && !['Doctor', 'Patient', 'Admin'].includes(normalizedRole)) {
+      toast.error('Role must be Doctor, Patient, or Admin');
+      return;
+    }
+
+    let specialtyIdPayload = null;
+    if (specialtyInput) {
+      const parsedSpecialty = Number(specialtyInput);
+      if (!Number.isInteger(parsedSpecialty)) {
+        toast.error('Specialty ID must be an integer');
+        return;
+      }
+      specialtyIdPayload = parsedSpecialty;
+    }
+
+    const payload = {};
+
+    if (trimmedName !== (selectedDoctor.name || '')) {
+      payload.name = trimmedName;
+    }
+    if (trimmedEmail !== (selectedDoctor.email || '')) {
+      payload.email = trimmedEmail;
+    }
+    if (trimmedPhone !== (selectedDoctor.phone || '')) {
+      payload.phone = trimmedPhone;
+    }
+    if (normalizedGender !== (selectedDoctor.gender || '')) {
+      payload.gender = normalizedGender;
+    }
+    if (normalizedRole !== (selectedDoctor.role || '')) {
+      payload.role = normalizedRole;
+    }
+    if (trimmedExperience !== (selectedDoctor.experience || '')) {
+      payload.experience = trimmedExperience;
+    }
+
+    const initialSpecialtyId = selectedDoctor.specialty?.id ? String(selectedDoctor.specialty.id) : '';
+    if (specialtyInput !== initialSpecialtyId) {
+      payload.specialtyId = specialtyInput === '' ? null : specialtyIdPayload;
+    }
+
+    if (Object.keys(payload).length === 0) {
+      toast.info('No changes to save');
+      handleDoctorDialogClose();
       return;
     }
 
     setDoctorSaving(true);
     try {
-      const payload = {
-        firstName: formState.firstName.trim(),
-        lastName: formState.lastName.trim(),
-        email: formState.email.trim(),
-        title: formState.title.trim(),
-        licenseNo: formState.licenseNo.trim(),
-        bio: formState.bio.trim(),
-        yearsExperience: yearsValue,
-        isActive: formState.isActive,
-      };
-
-      if (!payload.email) {
-        toast.error('Email is required');
-        setDoctorSaving(false);
-        return;
-      }
-
       const updatedDoctor = await adminService.updateDoctor(selectedDoctor.id, payload);
       setDoctors((prev) =>
         prev.map((doc) => (doc.id === updatedDoctor.id ? updatedDoctor : doc))
@@ -331,39 +371,43 @@ const AdminPanel = () => {
 
     const payload = {};
 
-    if (appointmentForm.status !== selectedAppointment.status) {
+    if ((appointmentForm.status || '') !== (selectedAppointment.status || '')) {
       payload.status = appointmentForm.status;
     }
 
-    if (appointmentForm.billingStatus !== selectedAppointment.billingStatus) {
+    if ((appointmentForm.billingStatus || '') !== (selectedAppointment.billingStatus || '')) {
       payload.billingStatus = appointmentForm.billingStatus;
     }
 
+    const normalizedCurrency = (appointmentForm.currency || '').trim().toUpperCase();
+    const initialCurrency = (selectedAppointment.currency || '').trim().toUpperCase();
+    if (normalizedCurrency && normalizedCurrency !== initialCurrency) {
+      if (normalizedCurrency.length !== 3) {
+        toast.error('Currency must be a 3-letter code (e.g., AUD)');
+        return;
+      }
+      payload.currency = normalizedCurrency;
+    }
+
     const initialFee =
-      typeof selectedAppointment.feeCents === 'number' && !Number.isNaN(selectedAppointment.feeCents)
-        ? String(selectedAppointment.feeCents)
+      selectedAppointment.fee !== undefined && selectedAppointment.fee !== null
+        ? String(selectedAppointment.fee)
         : '';
-    if (appointmentForm.feeCents !== initialFee) {
-      if (appointmentForm.feeCents === '') {
-        payload.feeCents = null;
+    if (appointmentForm.fee !== initialFee) {
+      if (appointmentForm.fee === '') {
+        payload.fee = 0;
       } else {
-        const parsedFee = Number(appointmentForm.feeCents);
-        if (!Number.isFinite(parsedFee) || !Number.isInteger(parsedFee)) {
-          toast.error('Fee must be a whole number of cents');
+        const parsedFee = Number(appointmentForm.fee);
+        if (!Number.isFinite(parsedFee)) {
+          toast.error('Fee must be a valid number');
           return;
         }
         if (parsedFee < 0) {
           toast.error('Fee cannot be negative');
           return;
         }
-        payload.feeCents = parsedFee;
+        payload.fee = parsedFee;
       }
-    }
-
-    const normalizedExternalRef = appointmentForm.externalRef.trim();
-    const initialExternalRef = selectedAppointment.externalRef || '';
-    if (normalizedExternalRef !== initialExternalRef) {
-      payload.externalRef = normalizedExternalRef || null;
     }
 
     const initialPaidAt = toDateTimeLocal(selectedAppointment.paidAt);
@@ -417,11 +461,7 @@ const AdminPanel = () => {
   };
 
   const renderDoctorName = (doctor) => {
-    if (doctor.fullName) {
-      return doctor.fullName;
-    }
-    const combined = [doctor.firstName, doctor.lastName].filter(Boolean).join(' ');
-    return combined || 'Unnamed Doctor';
+    return doctor.name || 'Unnamed Doctor';
   };
 
   const renderPlaceholderSection = () => (
@@ -443,7 +483,7 @@ const AdminPanel = () => {
         Doctor Profiles
       </Typography>
       <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
-        Review and update the credentials and activation status for each doctor.
+        Review and update the core contact, specialty, and role information for each doctor.
       </Typography>
       <Paper elevation={2} sx={{ p: 3, borderRadius: 2 }}>
         {doctorsLoading ? (
@@ -461,9 +501,10 @@ const AdminPanel = () => {
                 <TableRow>
                   <TableCell>Doctor</TableCell>
                   <TableCell>Email</TableCell>
-                  <TableCell>Title</TableCell>
-                  <TableCell>License</TableCell>
-                  <TableCell>Status</TableCell>
+                  <TableCell>Phone</TableCell>
+                  <TableCell>Specialty</TableCell>
+                  <TableCell>Role</TableCell>
+                  <TableCell>Gender</TableCell>
                   <TableCell align="right">Actions</TableCell>
                 </TableRow>
               </TableHead>
@@ -472,16 +513,11 @@ const AdminPanel = () => {
                   <TableRow key={doctor.id} hover>
                     {/*这里是组装Doctor的名字*/}
                     <TableCell sx={{ minWidth: 180 }}>{renderDoctorName(doctor)}</TableCell>
-                    <TableCell sx={{ minWidth: 200 }}>{doctor.email}</TableCell>
-                    <TableCell>{doctor.title || 'N/A'}</TableCell>
-                    <TableCell>{doctor.licenseNo || 'N/A'}</TableCell>
-                    <TableCell>
-                      <Chip
-                        label={doctor.isActive ? 'Active' : 'Inactive'}
-                        color={doctor.isActive ? 'success' : 'default'}
-                        size="small"
-                      />
-                    </TableCell>
+                    <TableCell sx={{ minWidth: 200 }}>{doctor.email || 'N/A'}</TableCell>
+                    <TableCell>{doctor.phone || 'N/A'}</TableCell>
+                    <TableCell>{doctor.specialty?.name || 'Unassigned'}</TableCell>
+                    <TableCell>{doctor.role || 'N/A'}</TableCell>
+                    <TableCell>{doctor.gender || 'N/A'}</TableCell>
                     <TableCell align="right">
                       <Button variant="outlined" size="small" onClick={() => handleDoctorEdit(doctor)}>
                         Edit
@@ -647,7 +683,7 @@ const AdminPanel = () => {
                         </Typography>
                       </Stack>
                     </TableCell>
-                    <TableCell>{formatCurrency(appointment.feeCents, appointment.currency)}</TableCell>
+                    <TableCell>{formatCurrency(appointment.fee, appointment.currency)}</TableCell>
                     <TableCell align="right">
                       <Button variant="outlined" size="small" onClick={() => handleAppointmentEdit(appointment)}>
                         Review
@@ -735,16 +771,11 @@ const AdminPanel = () => {
         <DialogContent dividers>
           <Box sx={{ display: 'grid', gap: 2, pt: 1 }}>
             <TextField
-              label="First Name"
-              value={formState.firstName}
-              onChange={handleDoctorFieldChange('firstName')}
+              label="Name"
+              value={formState.name}
+              onChange={handleDoctorFieldChange('name')}
               fullWidth
-            />
-            <TextField
-              label="Last Name"
-              value={formState.lastName}
-              onChange={handleDoctorFieldChange('lastName')}
-              fullWidth
+              required
             />
             <TextField
               label="Email"
@@ -755,36 +786,51 @@ const AdminPanel = () => {
               required
             />
             <TextField
-              label="Title"
-              value={formState.title}
-              onChange={handleDoctorFieldChange('title')}
+              label="Phone"
+              value={formState.phone}
+              onChange={handleDoctorFieldChange('phone')}
+              fullWidth
+              required
+            />
+            <FormControl size="small">
+              <InputLabel id="doctor-gender-select">Gender</InputLabel>
+              <Select
+                labelId="doctor-gender-select"
+                label="Gender"
+                value={formState.gender}
+                onChange={handleDoctorFieldChange('gender')}
+              >
+                <MenuItem value="">Not specified</MenuItem>
+                <MenuItem value="Male">Male</MenuItem>
+                <MenuItem value="Female">Female</MenuItem>
+              </Select>
+            </FormControl>
+            <FormControl size="small">
+              <InputLabel id="doctor-role-select">Role</InputLabel>
+              <Select
+                labelId="doctor-role-select"
+                label="Role"
+                value={formState.role}
+                onChange={handleDoctorFieldChange('role')}
+              >
+                <MenuItem value="Doctor">Doctor</MenuItem>
+                <MenuItem value="Patient">Patient</MenuItem>
+                <MenuItem value="Admin">Admin</MenuItem>
+              </Select>
+            </FormControl>
+            <TextField
+              label="Experience"
+              value={formState.experience}
+              onChange={handleDoctorFieldChange('experience')}
+              placeholder="e.g. 10 years"
               fullWidth
             />
             <TextField
-              label="License Number"
-              value={formState.licenseNo}
-              onChange={handleDoctorFieldChange('licenseNo')}
+              label="Specialty ID"
+              value={formState.specialtyId}
+              onChange={handleDoctorFieldChange('specialtyId')}
+              helperText={selectedDoctor?.specialty?.name ? `Current: ${selectedDoctor.specialty.name}` : 'Leave blank to unset'}
               fullWidth
-            />
-            <TextField
-              label="Years of Experience"
-              type="number"
-              inputProps={{ min: 0 }}
-              value={formState.yearsExperience}
-              onChange={handleDoctorFieldChange('yearsExperience')}
-              fullWidth
-            />
-            <TextField
-              label="Bio"
-              value={formState.bio}
-              onChange={handleDoctorFieldChange('bio')}
-              multiline
-              minRows={3}
-              fullWidth
-            />
-            <FormControlLabel
-              control={<Switch checked={formState.isActive} onChange={handleDoctorToggleActive} />}
-              label="Active"
             />
           </Box>
         </DialogContent>
@@ -848,12 +894,19 @@ const AdminPanel = () => {
             </FormControl>
 
             <TextField
-              label="Fee (cents)"
+              label="Fee"
               type="number"
-              inputProps={{ min: 0, step: 1 }}
-              value={appointmentForm.feeCents}
-              onChange={handleAppointmentFormChange('feeCents')}
+              inputProps={{ min: 0, step: '0.01' }}
+              value={appointmentForm.fee}
+              onChange={handleAppointmentFormChange('fee')}
               size="small"
+            />
+            <TextField
+              label="Currency"
+              value={appointmentForm.currency}
+              onChange={handleAppointmentFormChange('currency')}
+              size="small"
+              inputProps={{ maxLength: 3 }}
             />
             <TextField
               label="Paid at"
@@ -861,12 +914,6 @@ const AdminPanel = () => {
               value={appointmentForm.paidAt}
               onChange={handleAppointmentFormChange('paidAt')}
               InputLabelProps={{ shrink: true }}
-              size="small"
-            />
-            <TextField
-              label="External reference"
-              value={appointmentForm.externalRef}
-              onChange={handleAppointmentFormChange('externalRef')}
               size="small"
             />
           </Box>

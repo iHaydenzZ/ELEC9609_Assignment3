@@ -7,7 +7,7 @@ from django.views.decorators.http import require_http_methods, require_GET
 from django.utils.dateparse import parse_date, parse_datetime
 from django.utils import timezone
 from django.contrib.auth import get_user_model
-from django.apps import apps
+from django.db.utils import OperationalError, ProgrammingError
 from common.responses import ok, err
 from common.exceptions import (
     DomainError,
@@ -17,15 +17,16 @@ from common.exceptions import (
     E_VALIDATION,
     E_NOT_FOUND,
 )
-from accounts.models import DoctorProfile
-
-def _get_model(app_label: str, model_name: str):
-    try:
-        return apps.get_model(app_label, model_name)
-    except Exception:
-        return None
+from accounts.models import DoctorMA, PatientMA
+from clinics.models import ClinicMA, SpecialtyMA
+from .models import AppointmentMA, AvailabilityMA
 
 User = get_user_model()
+
+_APPOINTMENT_STATUS_LOOKUP = {
+    value.lower(): value
+    for value, _ in AppointmentMA._meta.get_field("status").choices
+}
 
 def _json_body(request):
     try:
@@ -43,44 +44,52 @@ def _ensure_admin(request):
         raise DomainError(E_FORBIDDEN, "Admin access required", status=403)
     return user
 
-def _serialize_appointment(appointment) -> dict:
-    availability = appointment.availability
-    clinic = availability.clinic if availability else None
-    doctor = availability.doctor if availability else None
-    doctor_user = getattr(doctor, "user", None)
-    patient = appointment.patient
-    patient_user = getattr(patient, "user", None)
+def _serialize_appointment(appointment: AppointmentMA) -> dict:
+    availability = getattr(appointment, "availability", None)
+    clinic = getattr(availability, "clinic", None)
+    doctor = getattr(availability, "doctor", None)
+    patient = getattr(appointment, "patient", None)
+    specialty = getattr(appointment, "specialty", None)
+
+    def _lower(value):
+        return value.lower() if isinstance(value, str) else value
 
     start_time = getattr(availability, "start_time", None)
     end_time = getattr(availability, "end_time", None)
 
     return {
         "id": appointment.id,
-        "status": appointment.status,
-        "billingStatus": appointment.billing_status,
-        "feeCents": appointment.fee_cents,
-        "currency": appointment.currency,
-        "paidAt": appointment.paid_at.isoformat() if appointment.paid_at else None,
-        "externalRef": appointment.external_ref or "",
-        "createdAt": appointment.created_at.isoformat() if appointment.created_at else None,
+        "status": _lower(getattr(appointment, "status", None)),
+        "billingStatus": _lower(getattr(appointment, "billing_status", None)),
+        "fee": float(appointment.fee) if getattr(appointment, "fee", None) is not None else None,
+        "currency": getattr(appointment, "currency", None),
+        "paidAt": appointment.paid_at.isoformat() if getattr(appointment, "paid_at", None) else None,
+        "createdAt": appointment.created_at.isoformat() if getattr(appointment, "created_at", None) else None,
         "startTime": start_time.isoformat() if start_time else None,
         "endTime": end_time.isoformat() if end_time else None,
         "patient": {
-            "id": patient.id if patient else None,
-            "name": getattr(patient, "full_name", None),
-            "email": patient_user.email if patient_user else None,
+            "id": getattr(patient, "id", None),
+            "name": getattr(patient, "name", None),
+            "email": getattr(patient, "email", None),
             "phone": getattr(patient, "phone", None),
         },
         "doctor": {
-            "id": doctor.id if doctor else None,
-            "name": doctor_user.get_full_name() if doctor_user else None,
-            "email": doctor_user.email if doctor_user else None,
-            "title": getattr(doctor, "title", None),
+            "id": getattr(doctor, "id", None),
+            "name": getattr(doctor, "name", None),
+            "email": getattr(doctor, "email", None),
+            "gender": getattr(doctor, "gender", None),
+            "specialtyId": getattr(doctor, "specialty_id", None),
         },
         "clinic": {
-            "id": clinic.id if clinic else None,
+            "id": getattr(clinic, "clinic_id", None),
             "name": getattr(clinic, "name", None),
             "address": getattr(clinic, "address", None),
+            "phone": getattr(clinic, "phone", None),
+        },
+        "specialty": {
+            "id": getattr(specialty, "id", None),
+            "name": getattr(specialty, "name", None),
+            "fee": getattr(specialty, "fee", None),
         },
     }
 
@@ -99,18 +108,18 @@ def doctor_schedule(request):
     Return the schedule (booked appointments) for a given doctor on a specific day.
     Expects doctor_id (int) and optional date (YYYY-MM-DD, defaults to today).
     """
-    doctor_id = request.GET.get("doctor_id")
-    if not doctor_id:
+    doctor_id_raw = request.GET.get("doctor_id") or request.GET.get("doctorId")
+    if not doctor_id_raw:
         return err(E_VALIDATION, "doctor_id is required", status=400)
     try:
-        doctor_id = int(doctor_id)
+        doctor_id = int(doctor_id_raw)
     except (TypeError, ValueError):
         return err(E_VALIDATION, "doctor_id must be an integer", status=400)
 
     try:
-        doctor = DoctorProfile.objects.select_related("user").get(pk=doctor_id, is_active=True)
-    except DoctorProfile.DoesNotExist:
-        return err(E_NOT_FOUND, "Doctor not found or inactive", status=404)
+        doctor = DoctorMA.objects.select_related("specialty").get(pk=doctor_id)
+    except DoctorMA.DoesNotExist:
+        return err(E_NOT_FOUND, "Doctor not found", status=404)
 
     date_str = request.GET.get("date")
     if date_str:
@@ -120,60 +129,48 @@ def doctor_schedule(request):
     else:
         day = timezone.localdate()
 
-    # Load booked appointments for the doctor on the target day
-    Appointment = _get_model("appointments", "Appointment")
-    if Appointment is None:
-        return err(E_NOT_IMPLEMENTED, "Appointments model not available", status=501)
-
     appointments = (
-        Appointment.objects
-        .select_related(
-            "availability__clinic",
-            "availability__doctor__user",
-            "patient__user",
-        )
+        AppointmentMA.objects
+        .select_related("availability__clinic", "patient", "specialty")
         .filter(
             availability__doctor_id=doctor.id,
             availability__start_time__date=day,
-            availability__is_active=True,
         )
         .order_by("availability__start_time")
     )
 
-    status_map = {
-        Appointment.Status.CANCELED: "cancelled",
-        Appointment.Status.SCHEDULED: "scheduled",
-        Appointment.Status.COMPLETED: "completed",
-        Appointment.Status.NO_SHOW: "no_show",
-    }
-
     data = []
     for appt in appointments:
-        # Each appointment is linked to exactly one availability slot for that doctor
         availability = appt.availability
+        if availability is None:
+            continue
         clinic = availability.clinic
         patient = appt.patient
-        # Safely access the related user object on the patient profile (may be missing in edge cases)
-        patient_user = getattr(patient, "user", None)
-        duration_minutes = int((availability.end_time - availability.start_time).total_seconds() // 60)
+        start_time = availability.start_time
+        end_time = availability.end_time
+        if start_time and end_time:
+            duration_minutes = int((end_time - start_time).total_seconds() // 60)
+        else:
+            duration_minutes = None
 
         data.append({
             "id": appt.id,
-            "datetime": availability.start_time.isoformat(),
+            "datetime": start_time.isoformat() if start_time else None,
             "duration": duration_minutes,
-            "status": status_map.get(appt.status, "scheduled"),
-            "appointmentType": "Consultation",
-            "clinic": clinic.name if clinic else None,
+            "status": (appt.status or "waiting").lower(),
+            "appointmentType": getattr(appt.specialty, "name", None) or "Consultation",
+            "clinic": getattr(clinic, "name", None),
             "clinicAddress": getattr(clinic, "address", None),
             "doctor": {
                 "id": doctor.id,
-                "name": doctor.user.get_full_name() or doctor.user.email,
+                "name": doctor.name,
+                "email": doctor.email,
             },
             "patient": {
-                "id": patient.id,
-                "name": patient.full_name,
-                "phone": patient.phone,
-                "email": patient_user.email if patient_user else None,
+                "id": getattr(patient, "id", None),
+                "name": getattr(patient, "name", None),
+                "phone": getattr(patient, "phone", None),
+                "email": getattr(patient, "email", None),
             },
         })
     return ok(data=data, meta={"date": day.isoformat()})
@@ -197,17 +194,13 @@ def available_summary(request):
     clinic = request.GET.get("clinic")
     doctor_name = request.GET.get("doctor_name") or request.GET.get("doctor")
 
-    Availability = _get_model("appointments", "Availability")
-    if Availability is None:
-        return ok(data=[], meta={"date": day.isoformat(), "count": 0})
-
     availabilities = (
-        Availability.objects
-        .select_related("doctor__user", "clinic")
+        AvailabilityMA.objects
+        .select_related("doctor__specialty", "clinic")
         .filter(
-            is_active=True,
-            appointment__isnull=True,
             start_time__date=day,
+            available=True,
+            appointment_ma__isnull=True,
         )
     )
 
@@ -217,14 +210,14 @@ def available_summary(request):
         else:
             availabilities = availabilities.filter(clinic__name__icontains=clinic)
 
-    # Specialty filter not supported (no DoctorSpecialty model in current schema)
+    if specialty:
+        if specialty.isdigit():
+            availabilities = availabilities.filter(doctor__specialty_id=int(specialty))
+        else:
+            availabilities = availabilities.filter(doctor__specialty__name__icontains=specialty)
 
     if doctor_name:
-        availabilities = availabilities.filter(
-            Q(doctor__user__first_name__icontains=doctor_name) |
-            Q(doctor__user__last_name__icontains=doctor_name) |
-            Q(doctor__user__email__icontains=doctor_name)
-        )
+        availabilities = availabilities.filter(doctor__name__icontains=doctor_name)
 
     availabilities = availabilities.order_by("doctor_id", "start_time")
 
@@ -232,23 +225,22 @@ def available_summary(request):
     ordered_summary: list[dict] = []
     for availability in availabilities:
         doctor = availability.doctor
-        doctor_user = doctor.user
+        if doctor is None:
+            continue
         clinic_obj = availability.clinic
         doc_id = doctor.id
 
         entry = summary_lookup.get(doc_id)
         if entry is None:
-            specialty_names = []
-            primary_specialty = specialty_names[0] if specialty_names else None
-
+            specialty_obj = getattr(doctor, "specialty", None)
             entry = {
                 "doctorId": doc_id,
-                "doctorName": doctor_user.get_full_name() or doctor_user.email,
-                "doctorTitle": doctor.title,
-                "specialty": primary_specialty,
-                "specialties": specialty_names,
-                "clinic": clinic_obj.name if clinic_obj else None,
-                "clinicId": clinic_obj.id if clinic_obj else None,
+                "doctorName": doctor.name,
+                "doctorEmail": doctor.email,
+                "specialty": getattr(specialty_obj, "name", None),
+                "specialtyId": getattr(specialty_obj, "id", None),
+                "clinic": getattr(clinic_obj, "name", None),
+                "clinicId": getattr(clinic_obj, "clinic_id", None),
                 "address": getattr(clinic_obj, "address", None),
                 "remainingCount": 0,
                 "_next_slot": availability.start_time,
@@ -257,11 +249,13 @@ def available_summary(request):
             ordered_summary.append(entry)
 
         entry["remainingCount"] += 1
-        if availability.start_time < entry["_next_slot"]:
-            entry["_next_slot"] = availability.start_time
+        slot_start = availability.start_time
+        prev_best = entry.get("_next_slot")
+        if prev_best is None or (slot_start and slot_start < prev_best):
+            entry["_next_slot"] = slot_start
             clinic_obj = availability.clinic
-            entry["clinic"] = clinic_obj.name if clinic_obj else None
-            entry["clinicId"] = clinic_obj.id if clinic_obj else None
+            entry["clinic"] = getattr(clinic_obj, "name", None)
+            entry["clinicId"] = getattr(clinic_obj, "clinic_id", None)
             entry["address"] = getattr(clinic_obj, "address", None)
 
     for entry in ordered_summary:
@@ -290,21 +284,17 @@ def doctor_available_slots(request):
         return err(E_VALIDATION, "doctor_id must be an integer", status=400)
 
     try:
-        doctor = DoctorProfile.objects.select_related("user").get(pk=doctor_id, is_active=True)
-    except DoctorProfile.DoesNotExist:
-        return err(E_NOT_FOUND, "Doctor not found or inactive", status=404)
-
-    Availability = _get_model("appointments", "Availability")
-    if Availability is None:
-        return ok(data=[], meta={"date": day.isoformat(), "count": 0})
+        doctor = DoctorMA.objects.get(pk=doctor_id)
+    except DoctorMA.DoesNotExist:
+        return err(E_NOT_FOUND, "Doctor not found", status=404)
 
     slots_qs = (
-        Availability.objects
+        AvailabilityMA.objects
         .select_related("clinic")
         .filter(
             doctor=doctor,
-            is_active=True,
-            appointment__isnull=True,
+            available=True,
+            appointment_ma__isnull=True,
             start_time__date=day,
         )
         .order_by("start_time")
@@ -313,18 +303,21 @@ def doctor_available_slots(request):
     slots = []
     for availability in slots_qs:
         clinic_obj = availability.clinic
-        duration_minutes = int(
-            (availability.end_time - availability.start_time).total_seconds() // 60
-        )
+        start_time = availability.start_time
+        end_time = availability.end_time
+        if start_time and end_time:
+            duration_minutes = int((end_time - start_time).total_seconds() // 60)
+        else:
+            duration_minutes = None
         slots.append({
-            "id": availability.id,
+            "id": availability.availability_id,
             "doctorId": doctor.id,
-            "doctorName": doctor.user.get_full_name() or doctor.user.email,
+            "doctorName": doctor.name,
             "clinic": clinic_obj.name if clinic_obj else None,
-            "clinicId": clinic_obj.id if clinic_obj else None,
+            "clinicId": clinic_obj.clinic_id if clinic_obj else None,
             "address": getattr(clinic_obj, "address", None),
-            "datetime": availability.start_time.isoformat(),
-            "end": availability.end_time.isoformat(),
+            "datetime": start_time.isoformat() if start_time else None,
+            "end": end_time.isoformat() if end_time else None,
             "duration": duration_minutes,
         })
 
@@ -342,36 +335,29 @@ def admin_appointment_list(request):
     end_date = request.GET.get("end_date") or request.GET.get("endDate")
     limit_raw = request.GET.get("limit")
 
-    Appointment = _get_model("appointments", "Appointment")
-    if Appointment is None:
-        return ok(data=[], meta={"count": 0, "limit": 0})
-
     queryset = (
-        Appointment.objects
+        AppointmentMA.objects
         .select_related(
             "patient",
-            "patient__user",
             "availability",
             "availability__doctor",
-            "availability__doctor__user",
+            "availability__doctor__specialty",
             "availability__clinic",
+            "specialty",
         )
         .order_by("-availability__start_time")
     )
 
-    if status_filter:
+    if status_filter and status_filter.strip().lower() != "all":
         status = status_filter.strip().lower()
-        valid_statuses = {choice for choice, _ in Appointment.Status.choices}
-        if status not in valid_statuses:
+        normalized_status = _APPOINTMENT_STATUS_LOOKUP.get(status)
+        if normalized_status is None:
             raise DomainError(E_VALIDATION, "Invalid status filter", status=400)
-        queryset = queryset.filter(status=status)
+        queryset = queryset.filter(status=normalized_status)
 
-    if billing_filter:
+    if billing_filter and billing_filter.strip().lower() != "all":
         billing = billing_filter.strip().lower()
-        valid_billing = {choice for choice, _ in Appointment.BillingStatus.choices}
-        if billing not in valid_billing:
-            raise DomainError(E_VALIDATION, "Invalid billing_status filter", status=400)
-        queryset = queryset.filter(billing_status=billing)
+        queryset = queryset.filter(billing_status__iexact=billing)
 
     if doctor_filter:
         try:
@@ -384,8 +370,9 @@ def admin_appointment_list(request):
         search = patient_filter.strip()
         if search:
             queryset = queryset.filter(
-                Q(patient__full_name__icontains=search) |
-                Q(patient__user__email__icontains=search)
+                Q(patient__name__icontains=search) |
+                Q(patient__email__icontains=search) |
+                Q(patient__phone__icontains=search)
             )
 
     if start_date:
@@ -410,34 +397,61 @@ def admin_appointment_list(request):
         except (TypeError, ValueError):
             raise DomainError(E_VALIDATION, "limit must be a positive integer", status=400)
 
-    appointments = list(queryset[:limit])
+    try:
+        appointments = list(queryset[:limit])
+    except (ProgrammingError, OperationalError) as exc:
+        message = str(exc)
+        pgcode = getattr(exc, "pgcode", None)
+        if (
+            pgcode == "42P01"
+            or "does not exist" in message
+            or "relation" in message
+        ):
+            return ok(
+                data=[],
+                meta={
+                    "count": 0,
+                    "limit": limit,
+                    "warning": "Legacy medical_appointment.* tables not found; appointment list is empty.",
+                },
+            )
+        raise
     data = [_serialize_appointment(appt) for appt in appointments]
     return ok(data=data, meta={"count": len(data), "limit": limit})
 
 @require_http_methods(["GET", "PATCH"])
 def admin_appointment_detail(request, appointment_id: int):
-    admin_user = _ensure_admin(request)
-
-    Appointment = _get_model("appointments", "Appointment")
-    AppointmentAudit = _get_model("appointments", "AppointmentAudit")
-    if Appointment is None or AppointmentAudit is None:
-        raise DomainError(E_NOT_IMPLEMENTED, "Appointments models not available", status=501)
+    _ensure_admin(request)
 
     try:
         appointment = (
-            Appointment.objects
+            AppointmentMA.objects
             .select_related(
                 "patient",
-                "patient__user",
                 "availability",
                 "availability__doctor",
-                "availability__doctor__user",
+                "availability__doctor__specialty",
                 "availability__clinic",
+                "specialty",
             )
             .get(pk=appointment_id)
         )
-    except Appointment.DoesNotExist:
+    except AppointmentMA.DoesNotExist:
         raise DomainError(E_NOT_FOUND, "Appointment not found", status=404)
+    except (ProgrammingError, OperationalError) as exc:
+        message = str(exc)
+        pgcode = getattr(exc, "pgcode", None)
+        if (
+            pgcode == "42P01"
+            or "does not exist" in message
+            or "relation" in message
+        ):
+            raise DomainError(
+                E_NOT_FOUND,
+                "Legacy medical_appointment.* tables not found; cannot fetch appointment detail.",
+                status=503,
+            )
+        raise
 
     if request.method == "GET":
         return ok(data=_serialize_appointment(appointment))
@@ -446,54 +460,49 @@ def admin_appointment_detail(request, appointment_id: int):
     if not isinstance(payload, dict):
         raise DomainError(E_VALIDATION, "Invalid payload", status=400)
 
-    valid_statuses = {choice for choice, _ in Appointment.Status.choices}
-    valid_billing = {choice for choice, _ in Appointment.BillingStatus.choices}
-
-    updates = {}
-    old_values = {}
+    updates: list[str] = []
 
     if "status" in payload:
-        new_status = str(payload["status"]).lower()
-        if new_status not in valid_statuses:
+        raw_status = str(payload["status"]).strip().lower()
+        normalized_status = _APPOINTMENT_STATUS_LOOKUP.get(raw_status)
+        if normalized_status is None:
             raise DomainError(E_VALIDATION, "Invalid status value", status=400)
-        if new_status != appointment.status:
-            old_values["status"] = appointment.status
-            updates["status"] = new_status
-            appointment.status = new_status
+        if normalized_status != appointment.status:
+            appointment.status = normalized_status
+            updates.append("status")
 
-    if "billingStatus" in payload or "billing_status" in payload:
-        raw_billing = payload.get("billingStatus", payload.get("billing_status"))
-        new_billing = str(raw_billing).lower()
-        if new_billing not in valid_billing:
-            raise DomainError(E_VALIDATION, "Invalid billing status value", status=400)
-        if new_billing != appointment.billing_status:
-            old_values["billing_status"] = appointment.billing_status
-            updates["billing_status"] = new_billing
-            appointment.billing_status = new_billing
+    raw_billing = payload.get("billingStatus", payload.get("billing_status"))
+    if raw_billing is not None:
+        billing_value = str(raw_billing).strip()
+        if not billing_value:
+            raise DomainError(E_VALIDATION, "billingStatus cannot be empty", status=400)
+        if (appointment.billing_status or "").lower() != billing_value.lower():
+            # Default to title-case for readability when the value is alphabetical
+            appointment.billing_status = billing_value.title() if billing_value.isalpha() else billing_value
+            updates.append("billing_status")
 
-    if "feeCents" in payload or "fee_cents" in payload:
-        raw_fee = payload.get("feeCents", payload.get("fee_cents"))
+    if "fee" in payload:
+        raw_fee = payload.get("fee")
         if raw_fee in (None, ""):
-            new_fee = 0
+            new_fee = 0.0
         else:
             try:
-                new_fee = int(raw_fee)
+                new_fee = float(raw_fee)
             except (TypeError, ValueError):
-                raise DomainError(E_VALIDATION, "feeCents must be an integer", status=400)
+                raise DomainError(E_VALIDATION, "fee must be a valid number", status=400)
             if new_fee < 0:
-                raise DomainError(E_VALIDATION, "feeCents must be non-negative", status=400)
-        if new_fee != appointment.fee_cents:
-            old_values["fee_cents"] = appointment.fee_cents
-            updates["fee_cents"] = new_fee
-            appointment.fee_cents = new_fee
+                raise DomainError(E_VALIDATION, "fee must be non-negative", status=400)
+        if appointment.fee != new_fee:
+            appointment.fee = new_fee
+            updates.append("fee")
 
-    if "externalRef" in payload or "external_ref" in payload:
-        raw_ref = payload.get("externalRef", payload.get("external_ref"))
-        new_ref = (raw_ref or "").strip() or None
-        if new_ref != appointment.external_ref:
-            old_values["external_ref"] = appointment.external_ref
-            updates["external_ref"] = new_ref
-            appointment.external_ref = new_ref
+    if "currency" in payload:
+        new_currency = (payload.get("currency") or "").strip()
+        if not new_currency:
+            raise DomainError(E_VALIDATION, "currency cannot be empty", status=400)
+        if new_currency != appointment.currency:
+            appointment.currency = new_currency
+            updates.append("currency")
 
     paid_provided = "paidAt" in payload or "paid_at" in payload
     if paid_provided:
@@ -510,47 +519,29 @@ def admin_appointment_detail(request, appointment_id: int):
             if timezone.is_naive(parsed_paid):
                 parsed_paid = timezone.make_aware(parsed_paid, timezone.get_current_timezone())
             new_paid = parsed_paid
-        if new_paid != appointment.paid_at:
-            old_values["paid_at"] = appointment.paid_at.isoformat() if appointment.paid_at else None
-            updates["paid_at"] = new_paid.isoformat() if new_paid else None
+        if appointment.paid_at != new_paid:
             appointment.paid_at = new_paid
+            updates.append("paid_at")
 
-    # Auto-manage paid_at when billing status flips (if no explicit paidAt supplied)
+    # Auto-adjust paid_at when billing status changes and client did not provide explicit value
     if "billing_status" in updates and not paid_provided:
-        if appointment.billing_status == Appointment.BillingStatus.PAID:
-            old_values.setdefault("paid_at", appointment.paid_at.isoformat() if appointment.paid_at else None)
-            appointment.paid_at = timezone.now()
-            updates["paid_at"] = appointment.paid_at.isoformat()
-        elif appointment.billing_status == Appointment.BillingStatus.UNPAID:
+        billing_state = (appointment.billing_status or "").lower()
+        if billing_state == "paid":
+            if appointment.paid_at is None:
+                appointment.paid_at = timezone.now()
+                if "paid_at" not in updates:
+                    updates.append("paid_at")
+        else:
             if appointment.paid_at is not None:
-                old_values.setdefault("paid_at", appointment.paid_at.isoformat())
-            appointment.paid_at = None
-            updates["paid_at"] = None
+                appointment.paid_at = None
+                if "paid_at" not in updates:
+                    updates.append("paid_at")
 
     if not updates:
         return ok(data=_serialize_appointment(appointment))
 
-    update_fields = []
-    if "status" in updates:
-        update_fields.append("status")
-    if "billing_status" in updates:
-        update_fields.append("billing_status")
-    if "fee_cents" in updates:
-        update_fields.append("fee_cents")
-    if "external_ref" in updates:
-        update_fields.append("external_ref")
-    if "paid_at" in updates:
-        update_fields.append("paid_at")
-
     with transaction.atomic():
-        appointment.save(update_fields=update_fields or None)
-        AppointmentAudit.objects.create(
-            appointment=appointment,
-            actor_user=admin_user,
-            action="admin_update",
-            old_values=old_values or None,
-            new_values=updates or None,
-        )
+        appointment.save(update_fields=updates)
 
     appointment.refresh_from_db()
     return ok(data=_serialize_appointment(appointment))

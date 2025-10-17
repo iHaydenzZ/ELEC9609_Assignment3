@@ -8,7 +8,7 @@ class SpecialtyMA(models.Model):
 
     class Meta:
         managed = False
-        db_table = "medical_appointment.specialty"
+        db_table = 'medical_appointment"."specialty'
         constraints = [
             models.CheckConstraint(check=models.Q(fee__gte=0), name='chk_specialty_fee_nonneg'),
         ]
@@ -31,7 +31,7 @@ class ClinicMA(models.Model):
 
     class Meta:
         managed = False
-        db_table = "medical_appointment.clinics"
+        db_table = 'medical_appointment"."clinics'
 
     def __str__(self):
         return self.name

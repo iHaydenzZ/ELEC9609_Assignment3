@@ -319,7 +319,7 @@ class Migration(migrations.Migration):
             options={
                 "constraints": [
                     models.CheckConstraint(
-                        condition=models.Q(("years_experience__gte", 0)),
+                        check=models.Q(("years_experience__gte", 0)),
                         name="chk_years_experience_non_negative",
                     )
                 ],
@@ -355,7 +355,7 @@ class Migration(migrations.Migration):
             options={
                 "constraints": [
                     models.CheckConstraint(
-                        condition=models.Q(
+                        check=models.Q(
                             ("full_name__regex", "^\\s*$"), _negated=True
                         ),
                         name="chk_patient_name_nonblank",

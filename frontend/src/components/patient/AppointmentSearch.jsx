@@ -219,11 +219,13 @@ const AppointmentSearch = ({ onSelectSlot, selectedDate, onDateChange }) => {
                   <Card>
                     <CardContent>
                       <Typography variant="h6" gutterBottom>
-                        {doctor.doctorTitle ? `${doctor.doctorTitle} ` : ''}
                         {doctor.doctorName || 'Doctor'}
                       </Typography>
                       <Typography color="textSecondary" gutterBottom>
-                        {doctor.specialty || (doctor.specialties?.[0] ?? 'General Dentistry')}
+                        {doctor.specialty || 'General Practice'}
+                      </Typography>
+                      <Typography variant="body2" color="textSecondary" gutterBottom>
+                        {doctor.doctorEmail || 'Email not available'}
                       </Typography>
                       <Typography variant="body2" gutterBottom>
                         {doctor.clinic || 'Clinic not specified'}

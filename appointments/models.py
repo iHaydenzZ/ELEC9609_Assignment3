@@ -21,7 +21,7 @@ class AvailabilityMA(models.Model):
 
     class Meta:
         managed = False
-        db_table = "medical_appointment.availabilities"
+        db_table = 'medical_appointment"."availabilities'
         constraints = [
             models.CheckConstraint(
                 check=models.Q(end_time__gt=models.F('start_time')),
@@ -72,7 +72,7 @@ class AppointmentMA(models.Model):
 
     class Meta:
         managed = False
-        db_table = "medical_appointment.appointments"
+        db_table = 'medical_appointment"."appointments'
         constraints = [
             models.CheckConstraint(check=models.Q(fee__gte=0), name='chk_ma_appt_fee_nonneg'),
         ]

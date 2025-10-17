@@ -470,6 +470,7 @@ const AdminPanel = () => {
               <TableBody>
                 {doctors.map((doctor) => (
                   <TableRow key={doctor.id} hover>
+                    {/*这里是组装Doctor的名字*/}
                     <TableCell sx={{ minWidth: 180 }}>{renderDoctorName(doctor)}</TableCell>
                     <TableCell sx={{ minWidth: 200 }}>{doctor.email}</TableCell>
                     <TableCell>{doctor.title || 'N/A'}</TableCell>

@@ -128,7 +128,7 @@ class PatientMA(models.Model):
 
     class Meta:
         managed = False
-        db_table = "medical_appointment.patient"
+        db_table = 'medical_appointment"."patient'
         indexes = [
             models.Index(fields=['phone'], name='idx_patient_phone'),
         ]
@@ -156,7 +156,7 @@ class DoctorMA(models.Model):
 
     class Meta:
         managed = False
-        db_table = "medical_appointment.doctor"
+        db_table = 'medical_appointment"."doctor'
         indexes = [
             models.Index(fields=['phone'], name='idx_doctor_phone'),
         ]
@@ -181,7 +181,7 @@ class AdminMA(models.Model):
 
     class Meta:
         managed = False
-        db_table = "medical_appointment.admin"
+        db_table = 'medical_appointment"."admin'
 
     def __str__(self):
         return f"Admin: {self.name}"

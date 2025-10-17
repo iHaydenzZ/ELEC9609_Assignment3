@@ -14,10 +14,12 @@ from django.contrib.auth.password_validation import validate_password
 from django.views.decorators.csrf import csrf_exempt
 from django.db import transaction
 from django.db import IntegrityError
+from django.db import connection
+from django.conf import settings
 from common.responses import ok, err
 from common.exceptions import DomainError, E_VALIDATION, E_AUTH_REQUIRED, E_CONFLICT, E_FORBIDDEN, E_NOT_FOUND
 from .forms import CustomUserCreationForm, CustomAuthenticationForm, MFAEnableForm, MFAVerifyForm, EmailOTPForm
-from .models import MFASecret, OTPCode, DoctorProfile
+from .models import MFASecret, OTPCode, DoctorProfile, PatientMA, DoctorMA
 
 logger = logging.getLogger(__name__)
 User = get_user_model()
@@ -77,17 +79,33 @@ def register(request):
     name = data["name"].strip()
     email = data["email"].strip().lower()
     password = data["password"]
+    raw_role = data.get("role")
+    role = (raw_role or User.Roles.PATIENT).strip()
+    allowed_roles = {choice[0] for choice in User.Roles.choices}
+    if role not in allowed_roles:
+        role = User.Roles.PATIENT
 
     # 1) email 格式校验
     EmailValidator()(email)
 
     # 2) 唯一性校验（用户名我们直接用 email，简单清晰）
-    if User.objects.filter(username=email).exists() or User.objects.filter(email=email).exists():
+    username_exists = User.objects.filter(username=email).exists()
+    email_exists = User.objects.filter(email=email).exists()
+    total_users = User.objects.count()
+    logger.info(
+        "register debug email=%s username_exists=%s email_exists=%s total_users=%s db=%s",
+        email,
+        username_exists,
+        email_exists,
+        total_users,
+        settings.DATABASES.get("default"),
+    )
+    if username_exists or email_exists:
         raise DomainError(E_CONFLICT, "Email already registered", status=409)
 
     # 3) 密码复杂度（使用你在 settings 里配置的 AUTH_PASSWORD_VALIDATORS）
     #    传入“候选用户”以启用相似度校验等
-    cand = User(username=email, email=email, first_name=name)
+    cand = User(username=email, email=email, first_name=name, role=role)
     try:
         validate_password(password, user=cand)
     except DjangoValidationError as e:
@@ -102,10 +120,38 @@ def register(request):
                 email=email,
                 password=password,
                 first_name=name,
+                role=role,
             )
     except IntegrityError:
         # 双重防线：并发或其他唯一性导致的冲突
         raise DomainError(E_CONFLICT, "Email already registered", status=409)
+
+    # 同步到自定义 schema（medical_appointment）：Patient / Doctor（使用原生 SQL 避免 identity 列插入问题）
+    try:
+        display_name = user.first_name or (user.email.split("@")[0] if user.email else "")
+        if getattr(user, "role", User.Roles.PATIENT) == User.Roles.PATIENT:
+            with connection.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO medical_appointment.patient (name, email, phone, password_hash, role)
+                    VALUES (%s, %s, %s, %s, 'Patient'::medical_appointment.user_role)
+                    ON CONFLICT (email) DO NOTHING
+                    """,
+                    [display_name, user.email, "", user.password],
+                )
+        elif getattr(user, "role", None) == User.Roles.DOCTOR:
+            with connection.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO medical_appointment.doctor (name, email, phone, password_hash, role)
+                    VALUES (%s, %s, %s, %s, 'Doctor'::medical_appointment.user_role)
+                    ON CONFLICT (email) DO NOTHING
+                    """,
+                    [display_name, user.email, "", user.password],
+                )
+    except Exception as e:
+        # 不中断主注册流程，仅记录
+        logger.warning("register legacy sync failed email=%s err=%s", user.email, e)
 
     logger.info("New user registered: %s", user.username)
     return ok({"id": user.id, "username": user.username, "email": user.email, "role": user.role}, status=201)

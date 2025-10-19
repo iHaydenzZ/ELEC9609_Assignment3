@@ -2,7 +2,7 @@ import React from 'react';
 import { useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import * as yup from 'yup';
-import { TextField, Button, Box, MenuItem, Alert } from '@mui/material';
+import { TextField, Button, Box, Alert } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
 import { authService } from '../../services/auth';
 import { toast } from 'react-toastify';
@@ -15,13 +15,10 @@ const schema = yup.object({
     .string()
     .min(8, 'Password must be at least 8 characters')
     .required('Password is required'),
-  role: yup.string().required('Role is required'),
+  // Role removed; backend defaults to Patient
 });
 
-const roles = [
-  { value: 'Patient', label: 'Patient' },
-  { value: 'Doctor', label: 'Doctor' },
-];
+// Role selection removed
 
 const RegisterForm = () => {
   const navigate = useNavigate();
@@ -32,9 +29,7 @@ const RegisterForm = () => {
     setError,
   } = useForm({
     resolver: yupResolver(schema),
-    defaultValues: {
-      role: 'Patient',
-    },
+    defaultValues: {},
   });
 
   const onSubmit = async (formData) => {
@@ -43,7 +38,7 @@ const RegisterForm = () => {
         name: formData.name,
         email: formData.email,
         password: formData.password,
-        role: formData.role,
+        // Do not send role; backend will default to Patient
       });
       toast.success('Account created! Please log in.');
       navigate(ROUTES.LOGIN);
@@ -86,21 +81,7 @@ const RegisterForm = () => {
         helperText={errors.password?.message}
         margin="normal"
       />
-      <TextField
-        select
-        fullWidth
-        label="Role"
-        {...register('role')}
-        error={!!errors.role}
-        helperText={errors.role?.message}
-        margin="normal"
-      >
-        {roles.map((role) => (
-          <MenuItem key={role.value} value={role.value}>
-            {role.label}
-          </MenuItem>
-        ))}
-      </TextField>
+      {/* Role selection removed */}
       <Button type="submit" fullWidth variant="contained" sx={{ mt: 3 }}>
         Create Account
       </Button>

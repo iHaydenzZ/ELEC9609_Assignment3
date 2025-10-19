@@ -15,22 +15,17 @@ class CustomUserCreationForm(UserCreationForm):
         max_length=30,
         help_text='Required. Enter your full name.'
     )
-    role = forms.ChoiceField(
-        choices=User.Roles.choices,
-        initial=User.Roles.PATIENT,
-        help_text='Select your role.'
-    )
+    # Role selection removed: default to Patient in save()
 
     class Meta:
         model = User
-        fields = ('email', 'first_name', 'role', 'password1', 'password2')
+        fields = ('email', 'first_name', 'password1', 'password2')
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         # Use email as username
         self.fields['email'].widget.attrs.update({'class': 'form-control'})
         self.fields['first_name'].widget.attrs.update({'class': 'form-control'})
-        self.fields['role'].widget.attrs.update({'class': 'form-control'})
         self.fields['password1'].widget.attrs.update({'class': 'form-control'})
         self.fields['password2'].widget.attrs.update({'class': 'form-control'})
 
@@ -45,7 +40,8 @@ class CustomUserCreationForm(UserCreationForm):
         user.username = self.cleaned_data['email']  # Use email as username
         user.email = self.cleaned_data['email']
         user.first_name = self.cleaned_data['first_name']
-        user.role = self.cleaned_data['role']
+        # Default all new registrations to Patient
+        user.role = getattr(User.Roles, 'PATIENT', 'Patient')
         if commit:
             user.save()
         return user

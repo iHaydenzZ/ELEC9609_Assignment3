@@ -22,12 +22,6 @@ class ClinicMA(models.Model):
     address = models.CharField(max_length=300, null=True, blank=True)
     phone = models.CharField(max_length=30, null=True, blank=True)
     opening_hours = models.CharField(max_length=300, null=True, blank=True)
-    doctor = models.ForeignKey(
-        'accounts.DoctorMA',
-        on_delete=models.RESTRICT,
-        db_column='doctor_id',
-        related_name='clinics_ma'
-    )
 
     class Meta:
         managed = False

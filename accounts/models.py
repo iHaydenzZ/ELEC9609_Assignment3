@@ -153,6 +153,11 @@ class DoctorMA(models.Model):
         related_name='doctors_ma'
     )
     experience = models.CharField(max_length=300, null=True, blank=True)
+    specialties = models.ManyToManyField(
+        'clinics.SpecialtyMA',
+        through='DoctorSpecialtyMA',
+        related_name='doctors_ma_many',
+    )
 
     class Meta:
         managed = False
@@ -185,3 +190,26 @@ class AdminMA(models.Model):
 
     def __str__(self):
         return f"Admin: {self.name}"
+
+class DoctorSpecialtyMA(models.Model):
+    id = models.AutoField(primary_key=True)
+    doctor = models.ForeignKey(
+        DoctorMA,
+        on_delete=models.CASCADE,
+        db_column='doctor_id',
+        related_name='doctor_specialty_links'
+    )
+    specialty = models.ForeignKey(
+        'clinics.SpecialtyMA',
+        on_delete=models.CASCADE,
+        db_column='specialty_id',
+        related_name='doctor_specialty_links'
+    )
+
+    class Meta:
+        managed = False
+        db_table = 'medical_appointment"."doctor_specialties'
+        unique_together = ('doctor', 'specialty')
+
+    def __str__(self):
+        return f"{self.doctor} → {self.specialty}"

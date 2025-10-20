@@ -1,6 +1,7 @@
 # clinics/views.py
 from django.views.decorators.http import require_GET
 from common.responses import ok
+from .models import SpecialtyMA
 
 @require_GET
 def list_dentists(request):
@@ -27,3 +28,14 @@ def get_dentist(request, dentist_id: int):
 def get_slots(request, dentist_id: int):
     # date=YYYY-MM-DD expected; now returns empty list (to be implemented later)
     return ok([])
+
+@require_GET
+def list_specialties(request):
+    specialties = SpecialtyMA.objects.all().order_by('name')
+    data = [{
+        "id": specialty.id,
+        "name": specialty.name,
+        "description": specialty.description,
+        "fee": specialty.fee,
+    } for specialty in specialties]
+    return ok(data=data, meta={"count": len(data)})

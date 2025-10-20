@@ -1,0 +1,156 @@
+{
+  "clinics": [
+    {
+      "name": "Downtown Dental Clinic",
+      "address": "123 Main Street, Sydney NSW 2000",
+      "phone": "+61-2-9000-1000",
+      "opening_hours": "Mon-Fri: 9:00 AM - 6:00 PM, Sat: 9:00 AM - 2:00 PM"
+    },
+    {
+      "name": "Westside Dental Care",
+      "address": "456 Park Avenue, Parramatta NSW 2150",
+      "phone": "+61-2-9000-2000",
+      "opening_hours": "Mon-Fri: 8:00 AM - 5:00 PM"
+    },
+    {
+      "name": "Eastside Family Dentistry",
+      "address": "789 Beach Road, Bondi NSW 2026",
+      "phone": "+61-2-9000-3000",
+      "opening_hours": "Mon-Fri: 9:00 AM - 7:00 PM, Sat: 10:00 AM - 4:00 PM"
+    }
+  ],
+  "specialties": [
+    {
+      "name": "General Dentistry",
+      "description": "Comprehensive dental care including checkups, cleanings, and fillings"
+    },
+    {
+      "name": "Orthodontics",
+      "description": "Specialized treatment for teeth alignment and bite correction"
+    },
+    {
+      "name": "Pediatric Dentistry",
+      "description": "Dental care tailored for infants, children, and adolescents"
+    },
+    {
+      "name": "Cosmetic Dentistry",
+      "description": "Aesthetic dental treatments including whitening and veneers"
+    },
+    {
+      "name": "Oral Surgery",
+      "description": "Surgical procedures including extractions and implants"
+    }
+  ],
+  "admin": {
+    "email": "admin@clinic.com",
+    "password": "Admin123!@#",
+    "name": "System Administrator",
+    "role": "Admin"
+  },
+  "doctors": [
+    {
+      "email": "dr.smith@clinic.com",
+      "password": "Doctor123!@#",
+      "name": "Sarah Smith",
+      "role": "Doctor",
+      "profile": {
+        "license_no": "MD-12345",
+        "title": "Dr.",
+        "bio": "Board-certified general dentist with 10 years of experience",
+        "years_experience": 10
+      },
+      "specialties": ["General Dentistry", "Cosmetic Dentistry"],
+      "clinics": ["Downtown Dental Clinic", "Westside Dental Care"]
+    },
+    {
+      "email": "dr.johnson@clinic.com",
+      "password": "Doctor123!@#",
+      "name": "Michael Johnson",
+      "role": "Doctor",
+      "profile": {
+        "license_no": "MD-67890",
+        "title": "Dr.",
+        "bio": "Orthodontist specializing in braces and aligners",
+        "years_experience": 8
+      },
+      "specialties": ["Orthodontics"],
+      "clinics": ["Downtown Dental Clinic", "Eastside Family Dentistry"]
+    },
+    {
+      "email": "dr.lee@clinic.com",
+      "password": "Doctor123!@#",
+      "name": "Emily Lee",
+      "role": "Doctor",
+      "profile": {
+        "license_no": "MD-54321",
+        "title": "Dr.",
+        "bio": "Pediatric dentist passionate about children's oral health",
+        "years_experience": 6
+      },
+      "specialties": ["Pediatric Dentistry", "General Dentistry"],
+      "clinics": ["Westside Dental Care", "Eastside Family Dentistry"]
+    }
+  ],
+  "patients": [
+    {
+      "email": "john.doe@example.com",
+      "password": "Patient123!@#",
+      "name": "John Doe",
+      "role": "Patient",
+      "profile": {
+        "dob": "1990-05-15",
+        "gender": "Male",
+        "phone": "+61-412-345-678",
+        "insurance_id": "INS-001-2024"
+      }
+    },
+    {
+      "email": "jane.wilson@example.com",
+      "password": "Patient123!@#",
+      "name": "Jane Wilson",
+      "role": "Patient",
+      "profile": {
+        "dob": "1985-08-22",
+        "gender": "Female",
+        "phone": "+61-423-456-789",
+        "insurance_id": "INS-002-2024"
+      }
+    },
+    {
+      "email": "robert.brown@example.com",
+      "password": "Patient123!@#",
+      "name": "Robert Brown",
+      "role": "Patient",
+      "profile": {
+        "dob": "1995-03-10",
+        "gender": "Male",
+        "phone": "+61-434-567-890",
+        "insurance_id": "INS-003-2024"
+      }
+    },
+    {
+      "email": "maria.garcia@example.com",
+      "password": "Patient123!@#",
+      "name": "Maria Garcia",
+      "role": "Patient",
+      "profile": {
+        "dob": "1988-11-30",
+        "gender": "Female",
+        "phone": "+61-445-678-901",
+        "insurance_id": "INS-004-2024"
+      }
+    },
+    {
+      "email": "david.chen@example.com",
+      "password": "Patient123!@#",
+      "name": "David Chen",
+      "role": "Patient",
+      "profile": {
+        "dob": "1992-07-18",
+        "gender": "Male",
+        "phone": "+61-456-789-012",
+        "insurance_id": "INS-005-2024"
+      }
+    }
+  ]
+}

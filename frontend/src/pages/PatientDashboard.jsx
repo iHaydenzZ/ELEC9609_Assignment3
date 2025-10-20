@@ -12,6 +12,8 @@ const PatientDashboard = () => {
   const [selectedSlot, setSelectedSlot] = useState(null);
   const [confirmationOpen, setConfirmationOpen] = useState(false);
   const [selectedDate, setSelectedDate] = useState(new Date());
+  const [appointmentsRefreshKey, setAppointmentsRefreshKey] = useState(0);
+  const [availabilityRefreshKey, setAvailabilityRefreshKey] = useState(0);
 
   const handleDateChange = (date) => {
     setSelectedDate(date ?? null);
@@ -27,12 +29,19 @@ const PatientDashboard = () => {
       if (!selectedSlot) return;
       await appointmentsService.create({ availability: selectedSlot.id });
       toast.success('Appointment booked!');
+      setAppointmentsRefreshKey((prev) => prev + 1);
+      setAvailabilityRefreshKey((prev) => prev + 1);
     } catch (error) {
       toast.error(error.response?.data?.error?.message || 'Booking failed');
     } finally {
       setConfirmationOpen(false);
       setSelectedSlot(null);
     }
+  };
+
+  const handleAppointmentCancelled = () => {
+    setAppointmentsRefreshKey((prev) => prev + 1);
+    setAvailabilityRefreshKey((prev) => prev + 1);
   };
 
   return (
@@ -67,6 +76,7 @@ const PatientDashboard = () => {
                 onSelectSlot={handleSlotSelect}
                 selectedDate={selectedDate}
                 onDateChange={handleDateChange}
+                refreshKey={availabilityRefreshKey}
               />
             </Paper>
           </Grid>
@@ -96,7 +106,10 @@ const PatientDashboard = () => {
                 Upcoming Appointments
               </Typography>
               <Divider sx={{ mb: 3 }} />
-              <AppointmentList />
+              <AppointmentList
+                refreshKey={appointmentsRefreshKey}
+                onCancel={handleAppointmentCancelled}
+              />
             </Paper>
           </Grid>
         </Grid>

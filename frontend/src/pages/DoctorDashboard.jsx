@@ -2,7 +2,6 @@ import React from 'react';
 import { Container, Grid, Paper, Typography, Box, Divider } from '@mui/material';
 import TodaySchedule from '../components/doctor/TodaySchedule';
 import AvailabilityEditor from '../components/doctor/AvailabilityEditor';
-import ExceptionDays from '../components/doctor/ExceptionDays';
 
 const DoctorDashboard = () => (
   <Box sx={{ backgroundColor: '#f5f5f5', minHeight: '100vh', py: 4 }}>
@@ -29,7 +28,7 @@ const DoctorDashboard = () => (
             }}
           >
             <Typography variant="h6" gutterBottom sx={{ fontWeight: 600, mb: 2 }}>
-              Today's Schedule
+              Time Slots
             </Typography>
             <Divider sx={{ mb: 3 }} />
             <TodaySchedule />
@@ -40,7 +39,6 @@ const DoctorDashboard = () => (
             elevation={2}
             sx={{
               p: 3,
-              mb: 3,
               borderRadius: 2
             }}
           >
@@ -49,19 +47,6 @@ const DoctorDashboard = () => (
             </Typography>
             <Divider sx={{ mb: 3 }} />
             <AvailabilityEditor />
-          </Paper>
-          <Paper
-            elevation={2}
-            sx={{
-              p: 3,
-              borderRadius: 2
-            }}
-          >
-            <Typography variant="h6" gutterBottom sx={{ fontWeight: 600, mb: 2 }}>
-              Exception Days
-            </Typography>
-            <Divider sx={{ mb: 3 }} />
-            <ExceptionDays />
           </Paper>
         </Grid>
       </Grid>

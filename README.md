@@ -323,3 +323,58 @@ REACT_APP_POLLING_INTERVAL=30000
 REACT_APP_SESSION_TIMEOUT=1800000
 ```
 
+
+
+## **Backend Test Workflow (Windows + PostgreSQL Setup)**
+
+- **Activate virtual environment:** 
+
+  ```powershell
+  # switch to local root path
+  cd E:\USYD\class\ELEC3609 Internet Software Platforms\project\code
+  ```
+
+  If you have virtual environment, switch to it:
+
+  ```powershell
+  .\.venv\Scripts\Activate.ps1
+  ```
+
+- **Install test dependencies:** 
+
+  ```powershell
+  pip install coverage pyotp
+  ```
+
+- **Configure Django for tests:** In PowerShell run 
+
+  ```powershell
+  $env:DJANGO_SETTINGS_MODULE = 'config.settings.test'
+  ```
+
+- **Execute test suite with coverage:** 
+
+  ```powershell
+  coverage run manage.py test
+  ```
+
+- **Inspect coverage summary:** 
+
+  ```powershell
+  coverage report -m
+  ```
+
+- **`Optional` HTML coverage report:** 
+
+  ```
+  coverage html then open htmlcov\index.html
+  ```
+
+- **Deactivate virtual environment when finished:** 
+
+  ```
+  deactivate
+  ```
+
+  
+

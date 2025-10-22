@@ -1,7 +1,10 @@
+// frontend/src/pages/DoctorDashboard.jsx
 import React from 'react';
 import { Container, Grid, Paper, Typography, Box, Divider } from '@mui/material';
 import TodaySchedule from '../components/doctor/TodaySchedule';
 import AvailabilityEditor from '../components/doctor/AvailabilityEditor';
+import DoctorProfileForm from '../components/doctor/DoctorProfileForm';
+
 
 const DoctorDashboard = () => (
   <Box sx={{ backgroundColor: '#f5f5f5', minHeight: '100vh', py: 4 }}>
@@ -42,6 +45,16 @@ const DoctorDashboard = () => (
               borderRadius: 2
             }}
           >
+            {/* === Doctor Profile Section === */}
+            <Typography variant="h6" gutterBottom sx={{ fontWeight: 600, mb: 2 }}>
+              Doctor Profile
+            </Typography>
+            <Divider sx={{ mb: 3 }} />
+            <DoctorProfileForm />
+
+            <Divider sx={{ my: 3 }} />
+
+            {/* === Manage Availability Section === */}
             <Typography variant="h6" gutterBottom sx={{ fontWeight: 600, mb: 2 }}>
               Manage Availability
             </Typography>
@@ -49,6 +62,7 @@ const DoctorDashboard = () => (
             <AvailabilityEditor />
           </Paper>
         </Grid>
+
       </Grid>
     </Container>
   </Box>

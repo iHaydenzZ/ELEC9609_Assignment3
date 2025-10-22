@@ -15,6 +15,83 @@ User = get_user_model()
 class Command(BaseCommand):
     help = 'Populate database with sample users from sample_data.json'
 
+
+    def ensure_base_tables(self):
+        # Always work inside our schema
+        with connection.cursor() as cursor:
+            cursor.execute("SET search_path TO medical_appointment, public;")
+
+            # clinics: 主键名脚本里用的是 clinic_id，所以这里按 clinic_id 定义
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS clinics (
+                    clinic_id SERIAL PRIMARY KEY,
+                    name TEXT NOT NULL UNIQUE,
+                    address TEXT,
+                    phone TEXT,
+                    opening_hours TEXT
+                )
+            """)
+
+            # specialty: name 唯一，后面按 name 查 id
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS specialty (
+                    id SERIAL PRIMARY KEY,
+                    name TEXT NOT NULL UNIQUE,
+                    description TEXT,
+                    fee NUMERIC(10,2) DEFAULT 0
+                )
+            """)
+
+            # doctor: email 唯一，用于 ON CONFLICT(email) UPSERT
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS doctor (
+                    id SERIAL PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    email TEXT NOT NULL UNIQUE,
+                    phone TEXT,
+                    password_hash TEXT,
+                    specialty_id INTEGER REFERENCES specialty(id) ON DELETE SET NULL,
+                    gender TEXT,
+                    role TEXT
+                )
+            """)
+
+            # patient: email 唯一
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS patient (
+                    id SERIAL PRIMARY KEY,
+                    name TEXT NOT NULL,
+                    date_of_birth DATE,
+                    email TEXT NOT NULL UNIQUE,
+                    phone TEXT,
+                    password_hash TEXT,
+                    gender TEXT,
+                    role TEXT
+                )
+            """)
+
+    # ------------- 修正：关联表，放到类级别；引用正确外键表名 -------------
+    def ensure_doctor_specialty_table(self):
+        if getattr(self, "_doctor_specialty_checked", False):
+            return
+        with connection.cursor() as cursor:
+            cursor.execute("SET search_path TO medical_appointment, public;")
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS doctor_specialties (
+                    id SERIAL PRIMARY KEY,
+                    doctor_id INTEGER NOT NULL
+                        REFERENCES doctor(id) ON DELETE CASCADE,
+                    specialty_id INTEGER NOT NULL
+                        REFERENCES specialty(id) ON DELETE CASCADE
+                )
+            """)
+            cursor.execute("""
+                CREATE UNIQUE INDEX IF NOT EXISTS
+                doctor_specialties_doctor_specialty_idx
+                ON doctor_specialties (doctor_id, specialty_id)
+            """)
+        self._doctor_specialty_checked = True
+
     def handle(self, *args, **options):
         # Get path to sample_data.json
         base_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -27,6 +104,9 @@ class Command(BaseCommand):
         # Load JSON data
         with open(json_path, 'r') as f:
             data = json.load(f)
+
+        # Ensure base tables exist first (clinics/specialty/doctor/patient)
+        self.ensure_base_tables()
 
         # Ensure join tables exist
         self.ensure_doctor_specialty_table()
@@ -74,25 +154,8 @@ class Command(BaseCommand):
         self.stdout.write(self.style.SUCCESS(f'Doctors: {len(doctors)}'))
         self.stdout.write(self.style.SUCCESS(f'Patients: {len(patients)}'))
 
-    def ensure_doctor_specialty_table(self):
-        if getattr(self, "_doctor_specialty_checked", False):
-            return
-        with connection.cursor() as cursor:
-            cursor.execute("SET search_path TO medical_appointment;")
-            cursor.execute("""
-                CREATE TABLE IF NOT EXISTS doctor_specialties (
-                    doctor_id INTEGER NOT NULL REFERENCES doctor(id) ON DELETE CASCADE,
-                    specialty_id INTEGER NOT NULL REFERENCES specialty(id) ON DELETE CASCADE
-                )
-            """)
-            cursor.execute("ALTER TABLE doctor_specialties ADD COLUMN IF NOT EXISTS id SERIAL")
-            cursor.execute("ALTER TABLE doctor_specialties DROP CONSTRAINT IF EXISTS doctor_specialties_pkey")
-            cursor.execute("ALTER TABLE doctor_specialties ADD PRIMARY KEY (id)")
-            cursor.execute("""
-                CREATE UNIQUE INDEX IF NOT EXISTS doctor_specialties_doctor_specialty_idx
-                ON doctor_specialties (doctor_id, specialty_id)
-            """)
-        self._doctor_specialty_checked = True
+    
+
 
     def create_admin(self, admin_data):
         """Create or update admin account"""

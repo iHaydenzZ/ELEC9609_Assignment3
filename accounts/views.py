@@ -24,6 +24,7 @@ from .models import MFASecret, OTPCode, DoctorMA
 from clinics.models import SpecialtyMA
 from .models import MFASecret, OTPCode, DoctorProfile, PatientMA, DoctorMA
 
+
 logger = logging.getLogger(__name__)
 User = get_user_model()
 
@@ -61,7 +62,7 @@ def _serialize_doctor_profile(doctor: DoctorMA) -> dict:
         "phone": doctor.phone,
         "gender": doctor.gender,
         "role": doctor.role,
-        "experience": doctor.experience,
+        # "experience": doctor.experience,
         "specialty": {
             "id": getattr(specialty, "id", None),
             "name": getattr(specialty, "name", None),
@@ -314,12 +315,6 @@ def admin_doctor_detail(request, doctor_id: int):
             doctor.gender = new_gender or None
             updates.append("gender")
 
-    if "experience" in data:
-        new_experience = (data.get("experience") or "").strip()
-        if new_experience != (doctor.experience or ""):
-            doctor.experience = new_experience or None
-            updates.append("experience")
-
     specialty_payload = None
     if "specialtyId" in data or "specialty_id" in data:
         specialty_payload = data.get("specialtyId", data.get("specialty_id"))
@@ -352,6 +347,89 @@ def admin_doctor_detail(request, doctor_id: int):
 
     doctor.refresh_from_db()
     return ok(data=_serialize_doctor_profile(doctor))
+@csrf_exempt
+@require_http_methods(["GET", "PATCH"])
+def doctor_me(request):
+    """
+    GET  /api/doctors/me   -> read own profile
+    PATCH /api/doctors/me  -> partial update {name, phone, specialtyId}
+    """
+    user = getattr(request, "user", None)
+    if user is None or not user.is_authenticated:
+        raise DomainError(E_AUTH_REQUIRED, "Login required", status=401)
+
+    if getattr(user, "role", None) != User.Roles.DOCTOR:
+        raise DomainError(E_FORBIDDEN, "Doctor access required", status=403)
+
+    try:
+        doc = DoctorMA.objects.get(email=user.email)
+    except DoctorMA.DoesNotExist:
+        raise DomainError(E_NOT_FOUND, "Doctor record not found", status=404)
+
+    if request.method == "GET":
+        return ok({
+            "id": doc.id,
+            "name": doc.name,
+            "email": doc.email,
+            "gender": getattr(doc, "gender", None),
+            "specialtyId": getattr(doc, "specialty_id", None),
+            "phone": getattr(doc, "phone", None),
+        })
+
+    # PATCH
+    data = _json_body(request)
+    if not isinstance(data, dict):
+        raise DomainError(E_VALIDATION, "Invalid payload", status=400)
+
+    updates = {}
+
+    # name / phone
+    if "name" in data:
+        v = data.get("name")
+        if v is None or not str(v).strip():
+            raise DomainError(E_VALIDATION, "name cannot be empty", status=400)
+        updates["name"] = v
+    if "phone" in data:
+        updates["phone"] = data.get("phone")
+
+    # specialtyId
+    if "specialtyId" in data or "specialty_id" in data:
+        raw_sid = data.get("specialtyId", data.get("specialty_id"))
+        if raw_sid in (None, ""):
+            # clear
+            if getattr(doc, "specialty_id", None) is not None:
+                doc.specialty = None
+        else:
+            try:
+                sid = int(raw_sid)
+            except (TypeError, ValueError):
+                raise DomainError(E_VALIDATION, "specialtyId must be an integer", status=400)
+            try:
+                spec = SpecialtyMA.objects.get(pk=sid)
+            except SpecialtyMA.DoesNotExist:
+                raise DomainError(E_NOT_FOUND, "Specialty not found", status=404)
+            if doc.specialty_id != spec.id:
+                doc.specialty = spec
+
+    # apply updates
+    if "name" in updates:
+        doc.name = updates["name"]
+    if "phone" in updates:
+        doc.phone = updates["phone"]
+
+    with transaction.atomic():
+        doc.save()
+
+    return ok({
+        "id": doc.id,
+        "name": doc.name,
+        "email": doc.email,
+        "gender": getattr(doc, "gender", None),
+        "specialtyId": getattr(doc, "specialty_id", None),
+        "phone": getattr(doc, "phone", None),
+    })
+
+
 
 # Template-based views for web interface
 def register_view(request):

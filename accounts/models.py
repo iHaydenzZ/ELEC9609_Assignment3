@@ -41,7 +41,6 @@ class DoctorProfile(models.Model):
     user = models.OneToOneField(User, on_delete=models.PROTECT, related_name='doctor_profile')
     license_no = models.TextField(null=True, blank=True)
     title = models.TextField(null=True, blank=True)
-    bio = models.TextField(null=True, blank=True)
     years_experience = models.IntegerField(null=True, blank=True)
     is_active = models.BooleanField(default=True)
 
@@ -152,7 +151,6 @@ class DoctorMA(models.Model):
         db_column='specialty_id',
         related_name='doctors_ma'
     )
-    experience = models.CharField(max_length=300, null=True, blank=True)
     specialties = models.ManyToManyField(
         'clinics.SpecialtyMA',
         through='DoctorSpecialtyMA',

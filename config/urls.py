@@ -13,6 +13,7 @@ urlpatterns = [
     path("api/", include("clinics.urls")),
     path("api/", include("appointments.urls")),
     path("dashboard/", include("dashboard.urls")),
+    path("api/clinics/", include("clinics.urls")), 
 ]
 
 # static & media for dev

@@ -26,4 +26,6 @@ urlpatterns = [
     path("mfa/verify-email-otp/<int:user_id>/", views.verify_email_otp, name="verify_email_otp"),
 
     path("doctors/me", views.doctor_me, name="doctor-me"),
+    path("admin/users", views.admin_user_list, name="admin-user-list"),
+    path("admin/users/<int:user_id>", views.admin_user_detail, name="admin-user-detail"),
 ]

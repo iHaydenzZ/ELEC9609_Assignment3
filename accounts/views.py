@@ -71,7 +71,7 @@ def _serialize_doctor_profile(doctor: DoctorMA) -> dict:
         } if specialty else None,
     }
 
-@ensure_csrf_cookie  # 给前端设置 csrftoken Cookie，方便后续 AJAX 带上 CSRF 头
+@ensure_csrf_cookie  # set CSRF cookie on GET
 @require_GET
 def ping(request):
     return ok({"service": "dental", "version": "0.1"})
@@ -91,10 +91,10 @@ def register(request):
     if role not in allowed_roles:
         role = User.Roles.PATIENT
 
-    # 1) email 格式校验
+    # 1) email format validation
     EmailValidator()(email)
 
-    # 2) 唯一性校验（用户名我们直接用 email，简单清晰）
+    # 2) uniqueness validation (we use email as username, simple and clear)
     username_exists = User.objects.filter(username=email).exists()
     email_exists = User.objects.filter(email=email).exists()
     total_users = User.objects.count()
@@ -109,16 +109,16 @@ def register(request):
     if username_exists or email_exists:
         raise DomainError(E_CONFLICT, "Email already registered", status=409)
 
-    # 3) 密码复杂度（使用你在 settings 里配置的 AUTH_PASSWORD_VALIDATORS）
-    #    传入“候选用户”以启用相似度校验等
+    # 3) password complexity (use AUTH_PASSWORD_VALIDATORS configured in settings)
+    #    Pass in "candidate user" to enable similarity checks, etc.
     cand = User(username=email, email=email, first_name=name, role=role)
     try:
         validate_password(password, user=cand)
     except DjangoValidationError as e:
-        # e.messages 是一个字符串列表
+        # e.messages is a list of strings
         return err(E_VALIDATION, "; ".join(e.messages), status=400)
 
-    # 4) 创建用户（默认角色 PATIENT；accounts.User 中 role 有默认值）
+    # 4) create user
     try:
         with transaction.atomic():
             user = User.objects.create_user(
@@ -129,10 +129,10 @@ def register(request):
                 role=role,
             )
     except IntegrityError:
-        # 双重防线：并发或其他唯一性导致的冲突
+        # double-check uniqueness
         raise DomainError(E_CONFLICT, "Email already registered", status=409)
 
-    # 同步到自定义 schema（medical_appointment）：Patient / Doctor（使用原生 SQL 避免 identity 列插入问题）
+    #  schema（medical_appointment）：Patient / Doctor
     try:
         display_name = user.first_name or (user.email.split("@")[0] if user.email else "")
         if getattr(user, "role", User.Roles.PATIENT) == User.Roles.PATIENT:
@@ -156,7 +156,7 @@ def register(request):
                     [display_name, user.email, "", user.password],
                 )
     except Exception as e:
-        # 不中断主注册流程，仅记录
+        # dont block user creation on legacy sync failure
         logger.warning("register legacy sync failed email=%s err=%s", user.email, e)
 
     logger.info("New user registered: %s", user.username)
@@ -171,10 +171,10 @@ def login(request):
     email = data["email"].strip().lower()
     password = data["password"]
 
-    # 我们把 username 直接等于 email
+    # We set username directly to email
     user = authenticate(request, username=email, password=password)
     if not user:
-        # 避免泄露具体是邮箱不存在还是密码错误
+        # Avoid leaking whether email doesn't exist or password is incorrect
         return err(E_VALIDATION, "Invalid credentials", status=400)
 
     # If MFA enabled, require MFA verification first
@@ -613,3 +613,154 @@ def verify_email_otp(request, user_id):
         form = EmailOTPForm(user)
     
     return render(request, 'accounts/verify_email_otp.html', {'form': form, 'user': user})
+
+
+
+@require_GET
+def admin_user_list(request):
+    """
+    GET /api/admin/users
+    List all users (only Admin)
+    """
+    _ensure_admin(request)
+
+    users = User.objects.all().order_by("id")
+    data = [{
+        "id": u.id,
+        "email": u.email,
+        "role": u.role,
+        "is_staff": u.is_staff,
+        "is_active": u.is_active,
+        "username": u.username,  # only for admin use
+    } for u in users]
+    return ok(data=data, meta={"count": len(data)})
+
+
+@require_http_methods(["GET", "PATCH"])
+def admin_user_detail(request, user_id: int):
+    _ensure_admin(request)
+
+    try:
+        user = User.objects.get(pk=user_id)
+    except User.DoesNotExist:
+        raise DomainError(E_NOT_FOUND, "User not found", status=404)
+
+    if request.method == "GET":
+        return ok({
+            "id": user.id,
+            "email": user.email,
+            "role": user.role,
+            "is_staff": user.is_staff,
+            "is_active": user.is_active,
+            "username": user.username,
+        })
+
+    data = _json_body(request)
+    if not isinstance(data, dict):
+        raise DomainError(E_VALIDATION, "Invalid payload", status=400)
+
+    old_email = user.email
+    old_role = user.role
+
+    updates = []
+    email_changed = False
+    role_changed = False
+
+    if "email" in data:
+        new_email = (data.get("email") or "").strip().lower()
+        if not new_email:
+            raise DomainError(E_VALIDATION, "email cannot be empty", status=400)
+        if new_email != user.email:
+            if User.objects.filter(email__iexact=new_email).exclude(pk=user.pk).exists():
+                raise DomainError(E_CONFLICT, "Email already registered", status=409)
+            user.email = new_email
+            user.username = new_email
+            updates += ["email", "username"]
+            email_changed = True
+
+    if "role" in data:
+        new_role = data.get("role")
+        valid_roles = {choice[0] for choice in User.Roles.choices}
+        if new_role not in valid_roles:
+            raise DomainError(E_VALIDATION, "Invalid role value", status=400)
+        if new_role != user.role:
+            user.role = new_role
+            updates.append("role")
+            role_changed = True
+
+    if "is_staff" in data:
+        new_is_staff = bool(data.get("is_staff"))
+        if new_is_staff != user.is_staff:
+            user.is_staff = new_is_staff
+            updates.append("is_staff")
+
+    if "is_active" in data:
+        new_is_active = bool(data.get("is_active"))
+        if new_is_active != user.is_active:
+            user.is_active = new_is_active
+            updates.append("is_active")
+
+    if not updates:
+        return ok({
+            "id": user.id,
+            "email": user.email,
+            "role": user.role,
+            "is_staff": user.is_staff,
+            "is_active": user.is_active,
+            "username": user.username,
+        })
+
+    from django.db import transaction
+    with transaction.atomic():
+        user.save(update_fields=updates)
+
+        # —— Legacy （best-effort）——
+        try:
+            with connection.cursor() as cur:
+                cur.execute('SET search_path TO medical_appointment;')
+
+                # A) if email changed: sync email field in legacy tables
+                if email_changed:
+                    for tbl in ("doctor", "patient", "admin"):
+                        cur.execute(
+                            f'UPDATE {tbl} SET email = %s WHERE email = %s',
+                            [user.email, old_email]
+                        )
+
+                # B) if role changed: sync role field in legacy tables
+                if role_changed:
+                    role_val = user.role  # "Doctor"/"Patient"/"Admin"
+                    # only one table should match, but we update all for consistency
+                    for tbl in ("doctor", "patient", "admin"):
+                        cur.execute(
+                            f"UPDATE {tbl} SET role = %s WHERE email = %s",
+                            [role_val, user.email]
+                        )
+
+                    # extra if needed: if switching to Doctor, ensure doctor record exists
+                    if user.role == User.Roles.DOCTOR:
+                        cur.execute("SELECT 1 FROM doctor WHERE email = %s LIMIT 1", [user.email])
+                        if cur.fetchone() is None:
+                            # name: pick first_name or email prefix
+                            display_name = user.first_name or (user.email.split("@")[0] if user.email else "")
+                            cur.execute(
+                                """
+                                INSERT INTO doctor (name, email, phone, password_hash, role)
+                                VALUES (%s, %s, %s, %s, 'Doctor'::medical_appointment.user_role)
+                                """,
+                                [display_name, user.email, "", user.password]
+                            )
+                    # if switching away from Doctor, we do NOT delete the legacy record
+        except Exception:
+            # if legacy sync fails, dont block user update
+            pass
+
+    return ok({
+        "id": user.id,
+        "email": user.email,
+        "role": user.role,
+        "is_staff": user.is_staff,
+        "is_active": user.is_active,
+        "username": user.username,
+    })
+

@@ -9,7 +9,7 @@ media/
 staticfiles/
 frontend/node_modules/
 frontend/build/
-docs/db/
-docs/db/dumps/
-docs/db/init.sql
-docs/db/schema.sql
+#docs/db/
+#docs/db/dumps/
+#docs/db/init.sql
+#docs/db/schema.sql

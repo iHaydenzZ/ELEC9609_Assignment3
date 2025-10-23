@@ -1,0 +1,225 @@
+[
+{
+  "model": "accounts.user",
+  "pk": 1,
+  "fields": {
+    "password": "pbkdf2_sha256$600000$orW7swxS6dtji7LppGf8pX$eu/clKkuVwIB1cOev+J6jC8WN8ZZIEROJSWiJ7JCaJo=",
+    "last_login": null,
+    "is_superuser": true,
+    "username": "admin_primary@example.com",
+    "first_name": "Primary",
+    "last_name": "Admin",
+    "is_staff": true,
+    "is_active": true,
+    "date_joined": "2025-10-19T09:08:21.507Z",
+    "email": "admin_primary@example.com",
+    "role": "Admin",
+    "groups": [],
+    "user_permissions": []
+  }
+},
+{
+  "model": "accounts.user",
+  "pk": 2,
+  "fields": {
+    "password": "pbkdf2_sha256$600000$mmFy1U1JP85TDsH6AhVw2y$V4tqzs9I3dIF0KsyVZan/LCAGixxLwd/c09PoJ4dxio=",
+    "last_login": null,
+    "is_superuser": true,
+    "username": "admin_ops@example.com",
+    "first_name": "Operations",
+    "last_name": "Lead",
+    "is_staff": true,
+    "is_active": true,
+    "date_joined": "2025-10-19T09:08:21.661Z",
+    "email": "admin_ops@example.com",
+    "role": "Admin",
+    "groups": [],
+    "user_permissions": []
+  }
+},
+{
+  "model": "accounts.user",
+  "pk": 3,
+  "fields": {
+    "password": "pbkdf2_sha256$600000$SAsIfLYsBN7XuRYBbmxf7t$rNNBfkKkgSXptuGDFUrux+yY6xRGUkrn/mHZZd0xcl8=",
+    "last_login": null,
+    "is_superuser": true,
+    "username": "admin_support@example.com",
+    "first_name": "Support",
+    "last_name": "Manager",
+    "is_staff": true,
+    "is_active": true,
+    "date_joined": "2025-10-19T09:08:21.820Z",
+    "email": "admin_support@example.com",
+    "role": "Admin",
+    "groups": [],
+    "user_permissions": []
+  }
+},
+{
+  "model": "accounts.user",
+  "pk": 4,
+  "fields": {
+    "password": "pbkdf2_sha256$600000$e6bmMLwJamzYQ9CafmCDmJ$oYpRcSICFFZFZuQX9JWXC/a1lidG8NfmDV+JI9KRJaA=",
+    "last_login": null,
+    "is_superuser": true,
+    "username": "admin",
+    "first_name": "",
+    "last_name": "",
+    "is_staff": true,
+    "is_active": true,
+    "date_joined": "2025-10-19T09:08:22.711Z",
+    "email": "admin@example.com",
+    "role": "Patient",
+    "groups": [],
+    "user_permissions": []
+  }
+},
+{
+  "model": "accounts.user",
+  "pk": 5,
+  "fields": {
+    "password": "pbkdf2_sha256$600000$whKIWFLyG5RTrN0p6V0yod$GT3DYptgDtAspDm0Q+hYjpwDNWtbzMjNDgWdLcjDSHI=",
+    "last_login": "2025-10-23T02:37:11.814Z",
+    "is_superuser": false,
+    "username": "sansan@gamil.com",
+    "first_name": "sansan",
+    "last_name": "",
+    "is_staff": false,
+    "is_active": true,
+    "date_joined": "2025-10-23T02:37:01.639Z",
+    "email": "sansan@gamil.com",
+    "role": "Patient",
+    "groups": [],
+    "user_permissions": []
+  }
+},
+{
+  "model": "accounts.user",
+  "pk": 6,
+  "fields": {
+    "password": "pbkdf2_sha256$600000$4yQscDajlQrrFMXAmpjhE5$n/FhGMCmOlhNS05/zRKtLBFvYjw/vJlgVlQpQV+2EMY=",
+    "last_login": "2025-10-23T02:57:49.988Z",
+    "is_superuser": true,
+    "username": "admin@clinic.local",
+    "first_name": "Admin",
+    "last_name": "User",
+    "is_staff": true,
+    "is_active": true,
+    "date_joined": "2025-10-23T02:49:53.118Z",
+    "email": "admin@clinic.local",
+    "role": "Admin",
+    "groups": [],
+    "user_permissions": []
+  }
+},
+{
+  "model": "accounts.user",
+  "pk": 7,
+  "fields": {
+    "password": "pbkdf2_sha256$600000$LaF80dY4Yb32VnGZhayPrP$3EgZXHHlwjOpLsa9sGAs/ACojLK9c197muq74WJvAyA=",
+    "last_login": "2025-10-23T02:57:33.906Z",
+    "is_superuser": false,
+    "username": "crazydoctor@gmail.com",
+    "first_name": "CrazyDoctor",
+    "last_name": "",
+    "is_staff": false,
+    "is_active": true,
+    "date_joined": "2025-10-23T02:57:22.820Z",
+    "email": "crazydoctor@gmail.com",
+    "role": "Patient",
+    "groups": [],
+    "user_permissions": []
+  }
+},
+{
+  "model": "accounts.patientma",
+  "pk": 1,
+  "fields": {
+    "name": "Test P",
+    "date_of_birth": null,
+    "email": "p+3871@example.com",
+    "phone": "",
+    "password_hash": "pbkdf2_sha256$870000$AXrbUjhCHOY5CsXZEvVanW$/nbKEiljsab4+kLJCfIOsPwxb+Pt4IkRmMbMvZ5f03k=",
+    "gender": null,
+    "role": "Patient"
+  }
+},
+{
+  "model": "accounts.patientma",
+  "pk": 2,
+  "fields": {
+    "name": "User1",
+    "date_of_birth": null,
+    "email": "user1@example.com",
+    "phone": "",
+    "password_hash": "pbkdf2_sha256$870000$mQZgIW0V8hUIz1xNNYAZT4$OwUAnNcpakEHjJHnM5uv4cSe1qVSHAec2EhBlnJzctg=",
+    "gender": null,
+    "role": "Patient"
+  }
+},
+{
+  "model": "accounts.patientma",
+  "pk": 5,
+  "fields": {
+    "name": "Crazy34",
+    "date_of_birth": null,
+    "email": "crazy34@gmail.com",
+    "phone": "",
+    "password_hash": "pbkdf2_sha256$870000$eanMsyXoaeBUA3rdWLSJnD$xMSAkn6pI2TCGw6KOmQC2DoqqEBnyaoElqJQeIxQ+sE=",
+    "gender": null,
+    "role": "Patient"
+  }
+},
+{
+  "model": "accounts.patientma",
+  "pk": 6,
+  "fields": {
+    "name": "sansan",
+    "date_of_birth": null,
+    "email": "sansan@gamil.com",
+    "phone": "",
+    "password_hash": "pbkdf2_sha256$600000$whKIWFLyG5RTrN0p6V0yod$GT3DYptgDtAspDm0Q+hYjpwDNWtbzMjNDgWdLcjDSHI=",
+    "gender": null,
+    "role": "Patient"
+  }
+},
+{
+  "model": "accounts.patientma",
+  "pk": 7,
+  "fields": {
+    "name": "CrazyDoctor",
+    "date_of_birth": null,
+    "email": "crazydoctor@gmail.com",
+    "phone": "",
+    "password_hash": "pbkdf2_sha256$600000$LaF80dY4Yb32VnGZhayPrP$3EgZXHHlwjOpLsa9sGAs/ACojLK9c197muq74WJvAyA=",
+    "gender": null,
+    "role": "Patient"
+  }
+},
+{
+  "model": "accounts.doctorma",
+  "pk": 1,
+  "fields": {
+    "name": "Test D",
+    "email": "d+19040@example.com",
+    "phone": "",
+    "password_hash": "pbkdf2_sha256$870000$n3rXLXnAx7b2m5UYzU7qen$WN0sl7vwSs9Oxo85W7BoDfkyN90wkN81+SvJ1/74AGg=",
+    "gender": null,
+    "role": "Doctor",
+    "specialty": null
+  }
+},
+{
+  "model": "accounts.doctorma",
+  "pk": 5,
+  "fields": {
+    "name": "Crazy35",
+    "email": "crazy35@gmail.com",
+    "phone": "",
+    "password_hash": "pbkdf2_sha256$870000$8fIfyrf9hD9ZCwAiCpoYXA$yCBEgsVLWUN4uJj/cOFJSdA6ooU3bBjJUYrvCvKeNns=",
+    "gender": null,
+    "role": "Doctor",
+    "specialty": null
+  }
+}

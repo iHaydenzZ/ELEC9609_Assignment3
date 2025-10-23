@@ -2,7 +2,7 @@ import React from 'react';
 import { useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import * as yup from 'yup';
-import { TextField, Button, Box, Alert } from '@mui/material';
+import { TextField, Button, Box, Alert, MenuItem } from '@mui/material';
 import { useNavigate } from 'react-router-dom';
 import { authService } from '../../services/auth';
 import { toast } from 'react-toastify';
@@ -15,10 +15,13 @@ const schema = yup.object({
     .string()
     .min(8, 'Password must be at least 8 characters')
     .required('Password is required'),
-  // Role removed; backend defaults to Patient
+  role: yup
+    .string()
+    .oneOf(['Patient', 'Doctor'], 'Role must be Patient or Doctor')
+    .required('Role is required'),
 });
 
-// Role selection removed
+// Role selection added
 
 const RegisterForm = () => {
   const navigate = useNavigate();
@@ -29,7 +32,7 @@ const RegisterForm = () => {
     setError,
   } = useForm({
     resolver: yupResolver(schema),
-    defaultValues: {},
+    defaultValues: { role: 'Patient' },
   });
 
   const onSubmit = async (formData) => {
@@ -38,7 +41,7 @@ const RegisterForm = () => {
         name: formData.name,
         email: formData.email,
         password: formData.password,
-        // Do not send role; backend will default to Patient
+        role: formData.role,
       });
       toast.success('Account created! Please log in.');
       navigate(ROUTES.LOGIN);
@@ -81,7 +84,19 @@ const RegisterForm = () => {
         helperText={errors.password?.message}
         margin="normal"
       />
-      {/* Role selection removed */}
+      <TextField
+        select
+        fullWidth
+        label="Role"
+        {...register('role')}
+        error={!!errors.role}
+        helperText={errors.role?.message || 'Choose Patient or Doctor'}
+        margin="normal"
+        defaultValue="Patient"
+      >
+        <MenuItem value="Patient">Patient</MenuItem>
+        <MenuItem value="Doctor">Doctor</MenuItem>
+      </TextField>
       <Button type="submit" fullWidth variant="contained" sx={{ mt: 3 }}>
         Create Account
       </Button>

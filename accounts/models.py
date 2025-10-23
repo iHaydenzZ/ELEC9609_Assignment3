@@ -156,6 +156,12 @@ class DoctorMA(models.Model):
         through='DoctorSpecialtyMA',
         related_name='doctors_ma_many',
     )
+    # Phase 1: Many-to-many relationship with clinics
+    clinics = models.ManyToManyField(
+        'clinics.ClinicMA',
+        through='DoctorClinicMA',
+        related_name='doctors_ma',
+    )
 
     class Meta:
         managed = False
@@ -167,27 +173,31 @@ class DoctorMA(models.Model):
     def __str__(self):
         return f"{self.name} <{self.email}>"
 
-class AdminMA(models.Model):
-    id = models.IntegerField(primary_key=True)
-    name = models.CharField(max_length=30)
-    email = models.CharField(max_length=300, unique=True)
-    password_hash = models.CharField(max_length=300)
-    role = models.CharField(max_length=10, choices=ROLE_CHOICES, null=True, blank=True)
+class DoctorClinicMA(models.Model):
+    """Phase 1: Many-to-Many relationship between doctors and clinics"""
+    id = models.AutoField(primary_key=True)
     doctor = models.ForeignKey(
-        'accounts.DoctorMA',
-        on_delete=models.SET_NULL,
-        null=True,
-        blank=True,
+        DoctorMA,
+        on_delete=models.CASCADE,
         db_column='doctor_id',
-        related_name='admins_ma'
+        related_name='doctor_clinic_links'
     )
+    clinic = models.ForeignKey(
+        'clinics.ClinicMA',
+        on_delete=models.CASCADE,
+        db_column='clinic_id',
+        related_name='doctor_clinic_links'
+    )
+    is_primary = models.BooleanField(default=False)
+    created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
         managed = False
-        db_table = 'medical_appointment"."admin'
+        db_table = 'medical_appointment"."doctor_clinics'
+        unique_together = ('doctor', 'clinic')
 
     def __str__(self):
-        return f"Admin: {self.name}"
+        return f"{self.doctor} @ {self.clinic}"
 
 class DoctorSpecialtyMA(models.Model):
     id = models.AutoField(primary_key=True)

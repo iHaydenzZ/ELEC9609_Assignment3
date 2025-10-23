@@ -92,6 +92,30 @@ class Command(BaseCommand):
             """)
         self._doctor_specialty_checked = True
 
+    def ensure_doctor_clinic_table(self):
+        """Phase 1: Ensure doctor_clinics junction table exists"""
+        if getattr(self, "_doctor_clinic_checked", False):
+            return
+        with connection.cursor() as cursor:
+            cursor.execute("SET search_path TO medical_appointment, public;")
+            cursor.execute("""
+                CREATE TABLE IF NOT EXISTS doctor_clinics (
+                    id SERIAL PRIMARY KEY,
+                    doctor_id INTEGER NOT NULL
+                        REFERENCES doctor(id) ON DELETE CASCADE,
+                    clinic_id INTEGER NOT NULL
+                        REFERENCES clinics(clinic_id) ON DELETE CASCADE,
+                    is_primary BOOLEAN DEFAULT FALSE,
+                    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+                )
+            """)
+            cursor.execute("""
+                CREATE UNIQUE INDEX IF NOT EXISTS
+                doctor_clinics_doctor_clinic_idx
+                ON doctor_clinics (doctor_id, clinic_id)
+            """)
+        self._doctor_clinic_checked = True
+
     def handle(self, *args, **options):
         # Get path to sample_data.json
         base_dir = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
@@ -110,6 +134,7 @@ class Command(BaseCommand):
 
         # Ensure join tables exist
         self.ensure_doctor_specialty_table()
+        self.ensure_doctor_clinic_table()  # Phase 1: doctor-clinic M2M
 
         with transaction.atomic():
             # Create clinics first
@@ -273,7 +298,6 @@ class Command(BaseCommand):
             defaults={
                 "license_no": profile_data.get('license_no'),
                 "title": profile_data.get('title'),
-                "bio": profile_data.get('bio'),
                 "years_experience": profile_data.get('years_experience')
             }
         )
@@ -292,6 +316,11 @@ class Command(BaseCommand):
                     specialty_id = result[0]
 
             # Insert doctor into medical_appointment.doctor table
+            # Gender must be 'Male' or 'Female', otherwise NULL
+            gender = profile_data.get('gender')
+            if gender not in ('Male', 'Female'):
+                gender = None
+
             cursor.execute("""
                 INSERT INTO doctor (name, email, phone, password_hash, specialty_id, gender, role)
                 VALUES (%s, %s, %s, %s, %s, %s, %s)
@@ -304,7 +333,7 @@ class Command(BaseCommand):
                 profile_data.get('phone', ''),
                 user.password,  # Already hashed
                 specialty_id,
-                profile_data.get('gender', 'Other'),
+                gender,
                 'Doctor'
             ])
 
@@ -336,6 +365,21 @@ class Command(BaseCommand):
                     VALUES (%s, %s)
                     ON CONFLICT (doctor_id, specialty_id) DO NOTHING
                 """, [doctor_id, spec_id])
+
+            # Phase 1: Associate doctor with clinics (Many-to-Many)
+            clinic_names = doctor_data.get('clinics', [])
+            if clinic_names:
+                for idx, clinic_name in enumerate(clinic_names):
+                    cursor.execute("SELECT clinic_id FROM clinics WHERE name = %s LIMIT 1", [clinic_name])
+                    clinic_row = cursor.fetchone()
+                    if clinic_row:
+                        clinic_id = clinic_row[0]
+                        is_primary = (idx == 0)  # First clinic is primary
+                        cursor.execute("""
+                            INSERT INTO doctor_clinics (doctor_id, clinic_id, is_primary)
+                            VALUES (%s, %s, %s)
+                            ON CONFLICT (doctor_id, clinic_id) DO UPDATE SET is_primary = EXCLUDED.is_primary
+                        """, [doctor_id, clinic_id, is_primary])
 
         status_label = 'Created' if created_user else 'Updated'
         self.stdout.write(self.style.SUCCESS(f'  ✓ {status_label} doctor: {doctor_data["name"]} ({email})'))
@@ -376,6 +420,11 @@ class Command(BaseCommand):
             cursor.execute("SET search_path TO medical_appointment;")
 
             # Insert patient into medical_appointment.patient table
+            # Gender must be 'Male' or 'Female', otherwise NULL
+            gender = profile_data.get('gender')
+            if gender not in ('Male', 'Female'):
+                gender = None
+
             cursor.execute("""
                 INSERT INTO patient (name, date_of_birth, email, phone, password_hash, gender, role)
                 VALUES (%s, %s, %s, %s, %s, %s, %s)
@@ -390,7 +439,7 @@ class Command(BaseCommand):
                 email,
                 profile_data.get('phone'),
                 user.password,  # Already hashed
-                profile_data.get('gender'),
+                gender,
                 'Patient'
             ])
 

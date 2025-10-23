@@ -69,6 +69,18 @@ class AppointmentMA(models.Model):
     billing_status = models.CharField(max_length=300)
     paid_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField()
+    # Phase 1: Cancellation tracking fields
+    cancelled_at = models.DateTimeField(null=True, blank=True)
+    cancelled_by = models.ForeignKey(
+        'accounts.PatientMA',
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        db_column='cancelled_by_id',
+        related_name='cancelled_appointments_ma'
+    )
+    cancellation_reason = models.TextField(null=True, blank=True)
+    updated_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         managed = False

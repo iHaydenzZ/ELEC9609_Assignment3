@@ -77,6 +77,11 @@ def _serialize_appointment(appointment: AppointmentMA) -> dict:
         "createdAt": appointment.created_at.isoformat() if getattr(appointment, "created_at", None) else None,
         "startTime": start_time.isoformat() if start_time else None,
         "endTime": end_time.isoformat() if end_time else None,
+        # Phase 1: Cancellation tracking
+        "cancelledAt": appointment.cancelled_at.isoformat() if getattr(appointment, "cancelled_at", None) else None,
+        "cancelledById": getattr(appointment, "cancelled_by_id", None),
+        "cancellationReason": getattr(appointment, "cancellation_reason", None),
+        "updatedAt": appointment.updated_at.isoformat() if getattr(appointment, "updated_at", None) else None,
         "patient": {
             "id": getattr(patient, "id", None),
             "name": getattr(patient, "name", None),
@@ -182,35 +187,54 @@ def create_availability(request):
 
             doctor_id = result[0]
 
-            # Check for conflicts with existing availability slots
+            # Phase 1: Check if doctor is assigned to this clinic
             cursor.execute("""
-                SELECT availability_id, start_time, end_time
+                SELECT id FROM doctor_clinics
+                WHERE doctor_id = %s AND clinic_id = %s
+                LIMIT 1
+            """, [doctor_id, clinic.clinic_id])
+
+            if not cursor.fetchone():
+                raise DomainError(
+                    E_FORBIDDEN,
+                    "You are not assigned to this clinic. Please contact admin to add you to this clinic first.",
+                    status=403
+                )
+
+            # Phase 1: Check for conflicts with existing availability slots
+            # Doctor cannot be in multiple places at once, so check ALL clinics
+            # Overlap condition: existing overlaps with new if:
+            # existing_start < new_end AND existing_end > new_start
+            cursor.execute("""
+                SELECT availability_id, start_time, end_time, clinic_id
                 FROM availabilities
                 WHERE doctor_id = %s
-                  AND clinic_id = %s
-                  AND (
-                    (start_time < %s AND end_time > %s) OR
-                    (start_time < %s AND end_time > %s) OR
-                    (start_time >= %s AND end_time <= %s)
-                  )
+                  AND start_time < %s
+                  AND end_time > %s
                 LIMIT 1
             """, [
                 doctor_id,
-                clinic.clinic_id,
-                start_datetime, start_datetime,
-                end_datetime, end_datetime,
-                start_datetime, end_datetime
+                end_datetime,      # new end
+                start_datetime,    # new start
             ])
 
             conflict = cursor.fetchone()
             if conflict:
                 conflict_start = conflict[1]
                 conflict_end = conflict[2]
-                raise DomainError(
-                    E_VALIDATION,
-                    f"Time slot conflicts with existing slot from {conflict_start.strftime('%H:%M')} to {conflict_end.strftime('%H:%M')}",
-                    status=400
-                )
+                conflict_clinic_id = conflict[3]
+
+                # Get clinic name for better error message
+                cursor.execute("SELECT name FROM clinics WHERE clinic_id = %s", [conflict_clinic_id])
+                conflict_clinic_row = cursor.fetchone()
+                conflict_clinic_name = conflict_clinic_row[0] if conflict_clinic_row else f"Clinic #{conflict_clinic_id}"
+
+                if conflict_clinic_id == clinic.clinic_id:
+                    error_msg = f"Time slot conflicts with existing slot from {conflict_start.strftime('%H:%M')} to {conflict_end.strftime('%H:%M')} at this clinic"
+                else:
+                    error_msg = f"Time slot conflicts with existing slot from {conflict_start.strftime('%H:%M')} to {conflict_end.strftime('%H:%M')} at {conflict_clinic_name}. You cannot be in two places at once."
+
+                raise DomainError(E_VALIDATION, error_msg, status=400)
 
             # Insert availability
             cursor.execute("""
@@ -280,7 +304,7 @@ def create_appointment(request):
 
             # Check availability exists and is available
             cursor.execute("""
-                SELECT availability_id, doctor_id, available
+                SELECT availability_id, doctor_id, available, start_time, end_time
                 FROM availabilities
                 WHERE availability_id = %s
                 FOR UPDATE
@@ -290,9 +314,32 @@ def create_appointment(request):
             if not result:
                 raise DomainError(E_NOT_FOUND, "Availability slot not found", status=404)
 
-            _, doctor_id, is_available = result
+            _, doctor_id, is_available, slot_start, slot_end = result
             if not is_available:
                 raise DomainError(E_VALIDATION, "This slot is no longer available", status=400)
+
+            # Phase 1: Check if patient already has a conflicting appointment
+            # Conflict condition: existing appointment overlaps with new slot if
+            # existing_start < new_end AND existing_end > new_start
+            cursor.execute("""
+                SELECT a.id, av.start_time, av.end_time
+                FROM appointments a
+                JOIN availabilities av ON a.availability_id = av.availability_id
+                WHERE a.patient_id = %s
+                  AND a.cancelled_at IS NULL
+                  AND av.start_time < %s
+                  AND av.end_time > %s
+                LIMIT 1
+            """, [patient_id, slot_end, slot_start])
+
+            conflict = cursor.fetchone()
+            if conflict:
+                conflict_id, conflict_start, conflict_end = conflict
+                raise DomainError(
+                    E_VALIDATION,
+                    f"You already have an appointment from {conflict_start.strftime('%Y-%m-%d %H:%M')} to {conflict_end.strftime('%H:%M')} that conflicts with this time slot",
+                    status=400
+                )
 
             # Get doctor's specialty and fee
             cursor.execute("""
@@ -378,6 +425,7 @@ def list_my_appointments(request):
             "specialty",
         )
         .filter(patient=patient)
+        .filter(cancelled_at__isnull=True)  # Phase 1: Exclude cancelled appointments
         .order_by("availability__start_time")
     )
 
@@ -443,7 +491,7 @@ def cancel_appointment(request, appointment_id: int):
 
             cursor.execute(
                 """
-                SELECT a.availability_id, av.start_time
+                SELECT a.availability_id, av.start_time, a.cancelled_at
                 FROM appointments a
                 JOIN availabilities av ON a.availability_id = av.availability_id
                 WHERE a.id = %s AND a.patient_id = %s
@@ -455,7 +503,14 @@ def cancel_appointment(request, appointment_id: int):
             if not row:
                 raise DomainError(E_NOT_FOUND, "Appointment not found", status=404)
 
-            availability_id, start_time = row
+            # Phase 1: Check if already cancelled
+            availability_id, start_time, cancelled_at = row
+            if cancelled_at is not None:
+                raise DomainError(
+                    E_VALIDATION,
+                    "This appointment has already been cancelled",
+                    status=400,
+                )
 
             if start_time is not None:
                 start_dt = start_time
@@ -468,7 +523,17 @@ def cancel_appointment(request, appointment_id: int):
                         status=400,
                     )
 
-            cursor.execute("DELETE FROM appointments WHERE id = %s", [appointment_id])
+            # Phase 1: Update appointment with cancellation tracking instead of deleting
+            cursor.execute("""
+                UPDATE appointments
+                SET cancelled_at = %s,
+                    cancelled_by_id = %s,
+                    cancellation_reason = %s,
+                    updated_at = %s
+                WHERE id = %s
+            """, [timezone.now(), patient.id, "Patient cancelled", timezone.now(), appointment_id])
+
+            # Mark availability as available again
             cursor.execute(
                 "UPDATE availabilities SET available = true WHERE availability_id = %s",
                 [availability_id],
@@ -478,6 +543,7 @@ def cancel_appointment(request, appointment_id: int):
         data={
             "id": appointment_id,
             "message": "Appointment cancelled",
+            "cancelled_at": timezone.now().isoformat(),
         }
     )
 
@@ -577,10 +643,11 @@ def doctor_schedule(request):
         else:
             duration_minutes = None
 
-        # Check if this slot is booked
+        # Check if this slot is booked (Phase 1: exclude cancelled appointments)
         try:
             appointment = AppointmentMA.objects.select_related("patient", "specialty").get(
-                availability_id=availability.availability_id
+                availability_id=availability.availability_id,
+                cancelled_at__isnull=True  # Only show active appointments
             )
             is_booked = True
             patient = appointment.patient
@@ -652,13 +719,17 @@ def available_summary(request):
     clinic = request.GET.get("clinic")
     doctor_name = request.GET.get("doctor_name") or request.GET.get("doctor")
 
+    # Phase 1: Show slots that have no appointment OR have only cancelled appointments
     availabilities = (
         AvailabilityMA.objects
         .select_related("doctor__specialty", "clinic")
         .filter(
             start_time__date=day,
             available=True,
-            appointment_ma__isnull=True,
+        )
+        .filter(
+            Q(appointment_ma__isnull=True) |  # No appointment at all
+            Q(appointment_ma__cancelled_at__isnull=False)  # OR appointment is cancelled
         )
     )
 
@@ -859,14 +930,21 @@ def doctor_available_slots(request):
     ]
     doctor_specialties.sort(key=lambda spec: (spec.get("name") or "").lower())
 
+    # Phase 1: Show slots that have no appointment OR have only cancelled appointments
+    # We need to exclude slots with ACTIVE appointments (cancelled_at IS NULL)
+    from django.db.models import Q
+
     slots_qs = (
         AvailabilityMA.objects
         .select_related("clinic")
         .filter(
             doctor=doctor,
             available=True,
-            appointment_ma__isnull=True,
             start_time__date=day,
+        )
+        .filter(
+            Q(appointment_ma__isnull=True) |  # No appointment at all
+            Q(appointment_ma__cancelled_at__isnull=False)  # OR appointment is cancelled
         )
     )
 

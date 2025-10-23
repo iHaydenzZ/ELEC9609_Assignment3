@@ -2,6 +2,13 @@
 
 This project uses PostgreSQL 15 and a database named `clinic_management` with schema `medical_appointment`.
 
+### Phase 1 Refactoring (Completed)
+The database has been refactored to improve the data model:
+- ✅ **Removed** `admin` table (admins use `accounts_user` with `role='Admin'`)
+- ✅ **Added** `doctor_clinics` junction table (doctors can work at multiple clinics)
+- ✅ **Added** cancellation tracking to `appointments` (cancelled_at, cancelled_by_id, cancellation_reason, updated_at)
+- ✅ **Removed** `clinics.doctor_id` column (replaced by many-to-many relationship)
+
 ### macOS (bash/zsh)
 
 - Install PostgreSQL (Homebrew)
@@ -22,23 +29,40 @@ createdb -h localhost -p 5432 -U postgres clinic_management
 
 - Initialize schema (creates and sets search_path to `medical_appointment`)
 ```bash
-psql -h localhost -p 5432 -U postgres -d clinic_management -f /Users/alastor/Downloads/25S2/ELEC9609/Project/Thu-13-16-06/docs/db/init.sql
+# From project root directory
+psql -h localhost -p 5432 -U postgres -d clinic_management -f docs/db/init.sql
 ```
 
-- Django data import/export
+- Run Django migrations
 ```bash
-cd /Users/alastor/Downloads/25S2/ELEC9609/Project/Thu-13-16-06
+source .venv/bin/activate  # or: . .venv/bin/activate
+python manage.py migrate
+```
 
+- Populate sample data (recommended - includes clinics, doctors, patients, specialties)
+```bash
+python manage.py populate_sample_data
+```
+
+This will create:
+- 3 clinics
+- 5 specialties
+- 1 admin user (admin@clinic.com / Admin123!@#)
+- 3 doctors with profiles and specialty associations
+- 5 patients with profiles
+- 6 doctor-clinic relationships (Phase 1: Many-to-Many)
+
+**Alternative: Manual Django data import/export**
+```bash
 # Export
-python3 manage.py dumpdata accounts --indent 2      > docs/db/dumps/accounts.json
-python3 manage.py dumpdata clinics  --indent 2      > docs/db/dumps/clinics.json
-python3 manage.py dumpdata appointments --indent 2  > docs/db/dumps/appointments.json
+python manage.py dumpdata accounts --indent 2      > docs/db/dumps/accounts.json
+python manage.py dumpdata clinics  --indent 2      > docs/db/dumps/clinics.json
+python manage.py dumpdata appointments --indent 2  > docs/db/dumps/appointments.json
 
 # Import
-python3 manage.py migrate
-python3 manage.py loaddata docs/db/dumps/accounts.json
-python3 manage.py loaddata docs/db/dumps/clinics.json
-python3 manage.py loaddata docs/db/dumps/appointments.json
+python manage.py loaddata docs/db/dumps/accounts.json
+python manage.py loaddata docs/db/dumps/clinics.json
+python manage.py loaddata docs/db/dumps/appointments.json
 ```
 
 ### Windows (PowerShell)
@@ -63,20 +87,29 @@ createdb -h localhost -p 5432 -U postgres clinic_management
 
 - Initialize schema
 ```powershell
-psql -h localhost -p 5432 -U postgres -d clinic_management -f "C:\\Users\\alastor\\Downloads\\25S2\\ELEC9609\\Project\\Thu-13-16-06\\docs\\db\\init.sql"
+# From project root directory
+psql -h localhost -p 5432 -U postgres -d clinic_management -f "docs\db\init.sql"
 ```
 
-- Django data import/export
+- Run Django migrations
 ```powershell
-cd "C:\\Users\\alastor\\Downloads\\25S2\\ELEC9609\\Project\\Thu-13-16-06"
+.venv\Scripts\Activate.ps1  # Activate virtual environment
+python manage.py migrate
+```
 
+- Populate sample data (recommended)
+```powershell
+python manage.py populate_sample_data
+```
+
+**Alternative: Manual Django data import/export**
+```powershell
 # Export
 python manage.py dumpdata accounts --indent 2     > docs/db/dumps/accounts.json
 python manage.py dumpdata clinics  --indent 2     > docs/db/dumps/clinics.json
 python manage.py dumpdata appointments --indent 2 > docs/db/dumps/appointments.json
 
 # Import
-python manage.py migrate
 python manage.py loaddata docs/db/dumps/accounts.json
 python manage.py loaddata docs/db/dumps/clinics.json
 python manage.py loaddata docs/db/dumps/appointments.json
@@ -91,12 +124,65 @@ psql -h localhost -p 5432 -U postgres -d postgres -c "SELECT pg_terminate_backen
 dropdb -h localhost -p 5432 -U postgres clinic_management
 createdb -h localhost -p 5432 -U postgres clinic_management
 
-psql -h localhost -p 5432 -U postgres -d clinic_management -f C:\Users\alastor\Downloads\25S2\ELEC9609\Project\Thu-13-16-06\docs\db\init.sql
+psql -h localhost -p 5432 -U postgres -d clinic_management -f docs\db\init.sql
 
-cd C:\Users\alastor\Downloads\25S2\ELEC9609\Project\Thu-13-16-06
+.venv\Scripts\activate.bat
 python manage.py migrate
+python manage.py populate_sample_data
 ```
 
-Notes:
+---
+
+## Database Structure (Phase 1)
+
+### Core Tables in `medical_appointment` schema:
+
+| Table | Purpose | Records (Sample) |
+|-------|---------|------------------|
+| **patient** | Patient records | 5 |
+| **doctor** | Doctor records | 3 |
+| **specialty** | Medical specialties | 5 |
+| **clinics** | Clinic locations | 3 |
+| **doctor_clinics** | Doctor-Clinic M:M junction ✨ | 6 |
+| **doctor_specialties** | Doctor-Specialty M:M junction | 5 |
+| **availabilities** | Doctor availability slots | 0 (empty) |
+| **appointments** | Patient appointments | 0 (empty) |
+
+### Managed by Django (default schema):
+
+| Table | Purpose |
+|-------|---------|
+| **accounts_user** | Authentication (12 users: 4 admin, 3 doctor, 5 patient) |
+| **accounts_doctorprofile** | Doctor profiles (3) |
+| **accounts_patientprofile** | Patient profiles (5) |
+| **accounts_mfasecret** | MFA/2FA secrets |
+| **accounts_otpcode** | Email OTP codes |
+
+### Key Features:
+
+✅ **Many-to-Many Relationships:**
+- Doctors ↔ Clinics (via `doctor_clinics`)
+- Doctors ↔ Specialties (via `doctor_specialties`)
+
+✅ **Cancellation Tracking:**
+- `appointments.cancelled_at`
+- `appointments.cancelled_by_id`
+- `appointments.cancellation_reason`
+- `appointments.updated_at` (auto-updated via trigger)
+
+✅ **Triggers:**
+- `trg_appointments_after_insert` - Mark availability as booked
+- `trg_appointments_after_delete` - Mark availability as available
+- `trg_appointments_updated` - Auto-update updated_at timestamp
+
+---
+
+## Notes:
+
 - If `dropdb/createdb/psql` are not found, add PostgreSQL `bin` directory to your PATH.
 - The schema file sets `search_path` to `medical_appointment`; Django dev settings also enforce this at connection time.
+- **Admin users** do NOT use `medical_appointment.admin` table (removed in Phase 1). Admins are stored in `accounts_user` with `role='Admin'` and `is_staff=true`.
+- **Sample login credentials:**
+  - Admin: `admin@clinic.com` / `Admin123!@#`
+  - Doctor: `dr.smith@clinic.com` / `Doctor123!@#`
+  - Patient: `john.doe@example.com` / `Patient123!@#`

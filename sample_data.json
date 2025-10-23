@@ -56,8 +56,9 @@
       "profile": {
         "license_no": "MD-12345",
         "title": "Dr.",
-        "bio": "Board-certified general dentist with 10 years of experience",
-        "years_experience": 10
+        "years_experience": 10,
+        "phone": "+61-2-9100-1001",
+        "gender": "Female"
       },
       "specialties": ["General Dentistry", "Cosmetic Dentistry"],
       "clinics": ["Downtown Dental Clinic", "Westside Dental Care"]
@@ -70,8 +71,9 @@
       "profile": {
         "license_no": "MD-67890",
         "title": "Dr.",
-        "bio": "Orthodontist specializing in braces and aligners",
-        "years_experience": 8
+        "years_experience": 8,
+        "phone": "+61-2-9100-1002",
+        "gender": "Male"
       },
       "specialties": ["Orthodontics"],
       "clinics": ["Downtown Dental Clinic", "Eastside Family Dentistry"]
@@ -84,8 +86,9 @@
       "profile": {
         "license_no": "MD-54321",
         "title": "Dr.",
-        "bio": "Pediatric dentist passionate about children's oral health",
-        "years_experience": 6
+        "years_experience": 6,
+        "phone": "+61-2-9100-1003",
+        "gender": "Female"
       },
       "specialties": ["Pediatric Dentistry", "General Dentistry"],
       "clinics": ["Westside Dental Care", "Eastside Family Dentistry"]

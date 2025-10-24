@@ -4,7 +4,7 @@ import { Container, Grid, Paper, Typography, Box, Divider } from '@mui/material'
 import TodaySchedule from '../components/doctor/TodaySchedule';
 import AvailabilityEditor from '../components/doctor/AvailabilityEditor';
 import DoctorProfileForm from '../components/doctor/DoctorProfileForm';
-
+import WeatherCard from '../components/api/WeatherCard'; 
 
 const DoctorDashboard = () => (
   <Box sx={{ backgroundColor: '#f5f5f5', minHeight: '100vh', py: 4 }}>
@@ -38,6 +38,10 @@ const DoctorDashboard = () => (
           </Paper>
         </Grid>
         <Grid item xs={12} md={5}>
+          {/* add WeatherCard */}
+          <Box sx={{ mb: 3 }}>
+            <WeatherCard />
+          </Box>
           <Paper
             elevation={2}
             sx={{
@@ -62,7 +66,6 @@ const DoctorDashboard = () => (
             <AvailabilityEditor />
           </Paper>
         </Grid>
-
       </Grid>
     </Container>
   </Box>

@@ -6,6 +6,7 @@ import AppointmentList from '../components/patient/AppointmentList';
 import BookingConfirmation from '../components/patient/BookingConfirmation';
 import { appointmentsService } from '../services/appointments';
 import { toast } from 'react-toastify';
+import WeatherCard from '../components/api/WeatherCard';
 
 const PatientDashboard = () => {
   // const [state, setState] = useState(initialValue)
@@ -81,6 +82,9 @@ const PatientDashboard = () => {
             </Paper>
           </Grid>
           <Grid item xs={12} md={4}>
+            <Box sx={{ mb: 3 }}>
+              <WeatherCard />
+            </Box>
             <Paper
               elevation={2}
               sx={{

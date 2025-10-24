@@ -1,6 +1,10 @@
+// frontend/src/pages/LoginPage.jsx
 import React from 'react';
 import { Container, Paper, Typography, Box } from '@mui/material';
 import LoginForm from '../components/auth/LoginForm';
+// === ADD: weather card ===
+import WeatherCard from '../components/api/WeatherCard';
+
 
 const LoginPage = () => (
   <Box
@@ -47,6 +51,9 @@ const LoginPage = () => (
         </Typography>
         <LoginForm />
       </Paper>
+      <Box sx={{ mt: 3 }}>
+        <WeatherCard />
+      </Box>
     </Container>
   </Box>
 );

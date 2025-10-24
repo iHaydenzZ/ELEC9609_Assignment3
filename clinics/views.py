@@ -1,7 +1,8 @@
 # clinics/views.py
 from django.views.decorators.http import require_GET
-from common.responses import ok
 from .models import SpecialtyMA
+import requests
+from common.responses import ok, err
 
 @require_GET
 def list_dentists(request):
@@ -39,3 +40,30 @@ def list_specialties(request):
         "fee": specialty.fee,
     } for specialty in specialties]
     return ok(data=data, meta={"count": len(data)})
+
+
+# === ADD: simple Sydney weather endpoint ===
+def sydney_weather(request):
+    """
+    GET /api/clinics/weather/sydney
+    Use Open-Meteo to get the current weather in Sydney (no API Key required)
+    Returns: { temperature, windspeed, time }
+    """
+    try:
+        url = "https://api.open-meteo.com/v1/forecast"
+        params = {
+            "latitude": -33.87,   # Sydney
+            "longitude": 151.21,
+            "current_weather": True,
+        }
+        resp = requests.get(url, params=params, timeout=5)
+        resp.raise_for_status()
+        data = resp.json().get("current_weather", {}) or {}
+        return ok({
+            "temperature": data.get("temperature"),
+            "windspeed": data.get("windspeed"),
+            "time": data.get("time"),
+        })
+    except Exception as e:
+        return err("WEATHER_ERROR", f"Failed to fetch weather: {e}", status=500)
+

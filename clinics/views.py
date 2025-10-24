@@ -1,6 +1,7 @@
 # clinics/views.py
 from django.views.decorators.http import require_GET
 from .models import SpecialtyMA
+import requests
 from common.responses import ok, err
 
 @require_GET

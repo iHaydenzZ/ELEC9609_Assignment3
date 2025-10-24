@@ -32,11 +32,9 @@ import { adminService } from '../services/admin';
 import { useDebounce } from '../hooks/useDebounce';
 
 const DOCTOR_SIDEBAR_ITEMS = [
-  { id: 'overview', label: 'Dashboard Overview', disabled: true },
+  { id: 'overview', label: 'Dashboard Overview', disabled: false },
   { id: 'doctors', label: 'Doctor Profiles', disabled: false },
   { id: 'appointments', label: 'Appointment Management', disabled: false },
-  { id: 'analytics', label: 'Analytics', disabled: true },
-  { id: 'settings', label: 'System Settings', disabled: true },
 ];
 
 const APPOINTMENT_STATUS_OPTIONS = [
@@ -130,7 +128,7 @@ const buildAppointmentFormState = (appointment) => ({
 });
 
 const AdminPanel = () => {
-  const [activeSection, setActiveSection] = useState('doctors');
+  const [activeSection, setActiveSection] = useState('overview');
   const [doctors, setDoctors] = useState([]);
   const [doctorsLoading, setDoctorsLoading] = useState(true);
   const [selectedDoctor, setSelectedDoctor] = useState(null);
@@ -207,7 +205,7 @@ const AdminPanel = () => {
   }, [debouncedPatientSearch]);
 
   useEffect(() => {
-    if (activeSection === 'appointments') {
+    if (activeSection === 'appointments' || activeSection === 'overview') {
       loadAppointments(appointmentFilters);
     }
   }, [activeSection, appointmentFilters, loadAppointments]);
@@ -464,6 +462,53 @@ const AdminPanel = () => {
     return doctor.name || 'Unnamed Doctor';
   };
 
+  const renderOverviewSection = () => (
+    <Container maxWidth="lg" sx={{ py: 4 }}>
+      <Typography variant="h4" gutterBottom sx={{ fontWeight: 600, color: '#1976d2', mb: 1 }}>
+        Dashboard Overview
+      </Typography>
+      <Typography variant="body2" color="text.secondary">
+        Quick snapshot of the records that power scheduling and reporting.
+      </Typography>
+      <Stack spacing={3} direction={{ xs: 'column', md: 'row' }} sx={{ mt: 3 }}>
+        <Paper elevation={1} sx={{ flex: 1, p: 3, borderRadius: 2 }}>
+          <Typography variant="subtitle2" color="text.secondary" sx={{ textTransform: 'uppercase', letterSpacing: 1, mb: 2 }}>
+            Doctor Profiles
+          </Typography>
+          <Box sx={{ minHeight: 96, display: 'flex', alignItems: 'center' }}>
+            {doctorsLoading ? (
+              <CircularProgress size={32} />
+            ) : (
+              <Typography variant="h3" sx={{ fontWeight: 700 }}>
+                {doctors.length}
+              </Typography>
+            )}
+          </Box>
+          <Typography variant="body2" color="text.secondary">
+            Total active doctor records available for scheduling.
+          </Typography>
+        </Paper>
+        <Paper elevation={1} sx={{ flex: 1, p: 3, borderRadius: 2 }}>
+          <Typography variant="subtitle2" color="text.secondary" sx={{ textTransform: 'uppercase', letterSpacing: 1, mb: 2 }}>
+            Appointments
+          </Typography>
+          <Box sx={{ minHeight: 96, display: 'flex', alignItems: 'center' }}>
+            {appointmentsLoading ? (
+              <CircularProgress size={32} />
+            ) : (
+              <Typography variant="h3" sx={{ fontWeight: 700 }}>
+                {appointments.length}
+              </Typography>
+            )}
+          </Box>
+          <Typography variant="body2" color="text.secondary">
+            Appointments currently loaded in the admin workspace.
+          </Typography>
+        </Paper>
+      </Stack>
+    </Container>
+  );
+
   const renderPlaceholderSection = () => (
     <Container maxWidth="lg" sx={{ py: 4 }}>
       <Typography variant="h4" gutterBottom sx={{ fontWeight: 600, color: '#1976d2', mb: 3 }}>
@@ -700,6 +745,9 @@ const AdminPanel = () => {
   );
 
   const renderMainContent = () => {
+    if (activeSection === 'overview') {
+      return renderOverviewSection();
+    }
     if (activeSection === 'doctors') {
       return renderDoctorsSection();
     }

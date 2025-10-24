@@ -76,3 +76,13 @@ class AppointmentEndpointValidationTests(TestCase):
         body = response.json()
         self.assertTrue(body["ok"])
         self.assertIn("data", body)
+
+    def test_doctor_schedule_requires_login_without_doctor_id(self):
+        response = self.client.get("/api/appointments/doctor-schedule")
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.json()["error"]["code"], "AUTH_REQUIRED")
+
+    def test_doctor_schedule_validates_doctor_id_integer(self):
+        response = self.client.get("/api/appointments/doctor-schedule", {"doctor_id": "abc"})
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()["error"]["code"], "VALIDATION_ERROR")

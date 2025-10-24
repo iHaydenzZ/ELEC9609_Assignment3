@@ -136,6 +136,54 @@ class AdminDoctorViewTests(TestCase):
         self.assertEqual(payload["error"]["code"], E_CONFLICT)
 
 
+class AdminPatientViewTests(TestCase):
+    def setUp(self):
+        self.admin = User.objects.create_user(
+            username="admin@example.com",
+            email="admin@example.com",
+            password="StrongPass123!",
+            role=User.Roles.ADMIN,
+        )
+        self.client.force_login(self.admin)
+
+    def test_admin_patient_list_returns_serialized_records(self):
+        patient = SimpleNamespace(
+            id=10,
+            name="Pat Example",
+            email="pat@example.com",
+            phone="123456789",
+            gender="Female",
+            date_of_birth="1990-01-01",
+            role="Patient",
+        )
+        mock_manager = MagicMock()
+        mock_manager.order_by.return_value = [patient]
+
+        with patch("accounts.views.PatientMA.objects", mock_manager):
+            response = self.client.get(reverse("admin-patient-list"))
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertEqual(payload["meta"]["count"], 1)
+        self.assertEqual(payload["data"][0]["email"], "pat@example.com")
+        self.assertEqual(payload["data"][0]["gender"], "Female")
+
+    def test_admin_patient_list_handles_missing_legacy_tables(self):
+        error = ProgrammingError('relation "patient" does not exist')
+        error.pgcode = "42P01"
+
+        mock_manager = MagicMock()
+        mock_manager.order_by.side_effect = error
+
+        with patch("accounts.views.PatientMA.objects", mock_manager):
+            response = self.client.get(reverse("admin-patient-list"))
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertEqual(payload["data"], [])
+        self.assertIn("warning", payload["meta"])
+
+
 class DoctorMeViewTests(TestCase):
     def setUp(self):
         self.doctor_user = User.objects.create_user(

@@ -16,6 +16,11 @@ export const adminService = {
     return unwrap(response, 'Unable to load doctors');
   },
 
+  listPatients: async () => {
+    const response = await api.get('/admin/patients');
+    return unwrap(response, 'Unable to load patients');
+  },
+
   getDoctor: async (doctorId) => {
     const response = await api.get(`/admin/doctors/${doctorId}`);
     return unwrap(response, 'Unable to load doctor details');
@@ -43,3 +48,4 @@ export const adminService = {
     return data.data;
   },
 };
+

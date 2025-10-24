@@ -71,6 +71,18 @@ def _serialize_doctor_profile(doctor: DoctorMA) -> dict:
         } if specialty else None,
     }
 
+def _serialize_patient_profile(patient: PatientMA) -> dict:
+    """Serialize unmanaged PatientMA records into API-friendly payloads."""
+    return {
+        "id": patient.id,
+        "name": patient.name,
+        "email": patient.email,
+        "phone": patient.phone,
+        "gender": getattr(patient, "gender", None),
+        "dateOfBirth": getattr(patient, "date_of_birth", None),
+        "role": getattr(patient, "role", None),
+    }
+
 @ensure_csrf_cookie  # set CSRF cookie on GET
 @require_GET
 def ping(request):
@@ -233,6 +245,33 @@ def admin_doctor_list(request):
             )
         raise
     data = [_serialize_doctor_profile(doc) for doc in doctors]
+    return ok(data=data, meta={"count": len(data)})
+
+@require_GET
+def admin_patient_list(request):
+    _ensure_admin(request)
+    try:
+        patients = list(
+            PatientMA.objects.order_by("name", "email")
+        )
+    except (ProgrammingError, OperationalError) as exc:
+        message = str(exc)
+        pgcode = getattr(exc, "pgcode", None)
+        if (
+            pgcode == "42P01"
+            or ("does not exist" in message)
+            or ("relation" in message)
+        ):
+            logger.warning("Legacy patient table missing, returning empty list: %s", message)
+            return ok(
+                data=[],
+                meta={
+                    "count": 0,
+                    "warning": "Legacy medical_appointment.* tables not found; patient list is empty.",
+                },
+            )
+        raise
+    data = [_serialize_patient_profile(p) for p in patients]
     return ok(data=data, meta={"count": len(data)})
 
 @require_http_methods(["GET", "PATCH", "PUT"])

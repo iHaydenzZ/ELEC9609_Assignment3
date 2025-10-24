@@ -31,9 +31,10 @@ import { toast } from 'react-toastify';
 import { adminService } from '../services/admin';
 import { useDebounce } from '../hooks/useDebounce';
 
-const DOCTOR_SIDEBAR_ITEMS = [
+const ADMIN_SIDEBAR_ITEMS = [
   { id: 'overview', label: 'Dashboard Overview', disabled: false },
   { id: 'doctors', label: 'Doctor Profiles', disabled: false },
+  { id: 'patients', label: 'Patient Records', disabled: false },
   { id: 'appointments', label: 'Appointment Management', disabled: false },
 ];
 
@@ -106,6 +107,17 @@ const formatCurrency = (amount, currency = 'AUD') => {
   }
 };
 
+const formatDate = (isoString) => {
+  if (!isoString) {
+    return '--';
+  }
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) {
+    return '--';
+  }
+  return date.toLocaleDateString();
+};
+
 const buildDoctorFormState = () => ({
   name: '',
   email: '',
@@ -136,6 +148,8 @@ const AdminPanel = () => {
   const [doctorSaving, setDoctorSaving] = useState(false);
   const [appointments, setAppointments] = useState([]);
   const [appointmentsLoading, setAppointmentsLoading] = useState(false);
+  const [patients, setPatients] = useState([]);
+  const [patientsLoading, setPatientsLoading] = useState(false);
   const [appointmentFilters, setAppointmentFilters] = useState({
     status: 'all',
     billingStatus: 'all',
@@ -162,7 +176,7 @@ const AdminPanel = () => {
     }
   }, []);
 
-  const loadAppointments = useCallback(async (filters = {}) => {
+const loadAppointments = useCallback(async (filters = {}) => {
     setAppointmentsLoading(true);
     try {
       const params = {};
@@ -190,6 +204,19 @@ const AdminPanel = () => {
       setAppointmentsLoading(false);
     }
   }, []);
+
+  const loadPatients = useCallback(async () => {
+    setPatientsLoading(true);
+    try {
+      const response = await adminService.listPatients();
+      setPatients(response.data || []);
+    } catch (error) {
+      const message = error.response?.data?.error?.message || error.message || 'Failed to load patients';
+      toast.error(message);
+    } finally {
+      setPatientsLoading(false);
+    }
+  }, []);
   useEffect(() => {
     loadDoctors();
   }, [loadDoctors]);
@@ -209,6 +236,12 @@ const AdminPanel = () => {
       loadAppointments(appointmentFilters);
     }
   }, [activeSection, appointmentFilters, loadAppointments]);
+
+  useEffect(() => {
+    if (activeSection === 'patients') {
+      loadPatients();
+    }
+  }, [activeSection, loadPatients]);
 
   const handleDoctorEdit = (doctor) => {
     setSelectedDoctor(doctor);
@@ -456,13 +489,16 @@ const AdminPanel = () => {
     if (sectionId === 'doctors') {
       loadDoctors();
     }
+    if (sectionId === 'patients') {
+      loadPatients();
+    }
   };
 
   const renderDoctorName = (doctor) => {
     return doctor.name || 'Unnamed Doctor';
   };
 
-  const renderOverviewSection = () => (
+const renderOverviewSection = () => (
     <Container maxWidth="lg" sx={{ py: 4 }}>
       <Typography variant="h4" gutterBottom sx={{ fontWeight: 600, color: '#1976d2', mb: 1 }}>
         Dashboard Overview
@@ -509,7 +545,52 @@ const AdminPanel = () => {
     </Container>
   );
 
-  const renderPlaceholderSection = () => (
+  const renderPatientsSection = () => (
+    <Container maxWidth="lg" sx={{ py: 4 }}>
+      <Typography variant="h4" gutterBottom sx={{ fontWeight: 600, color: '#1976d2', mb: 1 }}>
+        Patient Records
+      </Typography>
+      <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+        View legacy patient profiles synced for administration.
+      </Typography>
+      <Paper elevation={1} sx={{ p: 3, borderRadius: 2 }}>
+        {patientsLoading ? (
+          <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}>
+            <CircularProgress />
+          </Box>
+        ) : patients.length === 0 ? (
+          <Typography variant="body2" color="text.secondary">
+            No patient records were returned from the legacy schema.
+          </Typography>
+        ) : (
+          <Table size="small">
+            <TableHead>
+              <TableRow>
+                <TableCell>Name</TableCell>
+                <TableCell>Email</TableCell>
+                <TableCell>Phone</TableCell>
+                <TableCell>Gender</TableCell>
+                <TableCell>Date of Birth</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {patients.map((patient) => (
+                <TableRow key={patient.id} hover>
+                  <TableCell>{patient.name || 'Unnamed Patient'}</TableCell>
+                  <TableCell>{patient.email || '--'}</TableCell>
+                  <TableCell>{patient.phone || '--'}</TableCell>
+                  <TableCell>{patient.gender || '--'}</TableCell>
+                  <TableCell>{formatDate(patient.dateOfBirth)}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        )}
+      </Paper>
+    </Container>
+  );
+
+const renderPlaceholderSection = () => (
     <Container maxWidth="lg" sx={{ py: 4 }}>
       <Typography variant="h4" gutterBottom sx={{ fontWeight: 600, color: '#1976d2', mb: 3 }}>
         Module Under Construction
@@ -748,12 +829,15 @@ const AdminPanel = () => {
     if (activeSection === 'overview') {
       return renderOverviewSection();
     }
-    if (activeSection === 'doctors') {
-      return renderDoctorsSection();
-    }
-    if (activeSection === 'appointments') {
-      return renderAppointmentsSection();
-    }
+  if (activeSection === 'doctors') {
+    return renderDoctorsSection();
+  }
+  if (activeSection === 'patients') {
+    return renderPatientsSection();
+  }
+  if (activeSection === 'appointments') {
+    return renderAppointmentsSection();
+  }
     return renderPlaceholderSection();
   };
 
@@ -781,7 +865,7 @@ const AdminPanel = () => {
             </Typography>
           </Box>
           <List sx={{ flexGrow: 1, py: 1 }}>
-            {DOCTOR_SIDEBAR_ITEMS.map((item) => (
+            {ADMIN_SIDEBAR_ITEMS.map((item) => (
               <ListItemButton
                 key={item.id}
                 selected={activeSection === item.id}

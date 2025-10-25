@@ -88,7 +88,6 @@ def _serialize_patient_profile(patient: PatientMA) -> dict:
 def ping(request):
     return ok({"service": "dental", "version": "0.1"})
 
-@csrf_exempt
 @require_POST
 def register(request):
     data = _json_body(request)
@@ -174,7 +173,6 @@ def register(request):
     logger.info("New user registered: %s", user.username)
     return ok({"id": user.id, "username": user.username, "email": user.email, "role": user.role}, status=201)
 
-@csrf_exempt
 @require_POST
 def login(request):
     data = _json_body(request)
@@ -386,7 +384,6 @@ def admin_doctor_detail(request, doctor_id: int):
 
     doctor.refresh_from_db()
     return ok(data=_serialize_doctor_profile(doctor))
-@csrf_exempt
 @require_http_methods(["GET", "PATCH"])
 def doctor_me(request):
     """

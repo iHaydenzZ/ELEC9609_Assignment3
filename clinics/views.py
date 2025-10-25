@@ -1,8 +1,11 @@
 # clinics/views.py
 from django.views.decorators.http import require_GET
 from .models import SpecialtyMA
-import requests
 from common.responses import ok, err
+import json
+from urllib.parse import urlencode
+from urllib.request import urlopen
+from urllib.error import URLError, HTTPError
 
 @require_GET
 def list_dentists(request):
@@ -50,20 +53,21 @@ def sydney_weather(request):
     Returns: { temperature, windspeed, time }
     """
     try:
-        url = "https://api.open-meteo.com/v1/forecast"
+        base_url = "https://api.open-meteo.com/v1/forecast"
         params = {
             "latitude": -33.87,   # Sydney
             "longitude": 151.21,
             "current_weather": True,
         }
-        resp = requests.get(url, params=params, timeout=5)
-        resp.raise_for_status()
-        data = resp.json().get("current_weather", {}) or {}
+        url = f"{base_url}?{urlencode(params)}"
+        with urlopen(url, timeout=5) as resp:
+            payload = json.load(resp)
+        data = (payload or {}).get("current_weather", {}) or {}
         return ok({
             "temperature": data.get("temperature"),
             "windspeed": data.get("windspeed"),
             "time": data.get("time"),
         })
-    except Exception as e:
+    except (HTTPError, URLError, ValueError, Exception) as e:
         return err("WEATHER_ERROR", f"Failed to fetch weather: {e}", status=500)
 

@@ -1,289 +1,129 @@
 # Dental Appointment Scheduling System
 
-> Built with **Django (MVT)**. Goal: conflict-free appointments, clear availability management, Patient–Doctor workflow.  
-> Course: ELEC3609/9609 — Assignment 2 (Django required)  
-> Due: 2025-10-22 11:59 PM (Week 11)
+> **Course:** ELEC3609/9609 – Internet Software Platforms
+> **Group:** Thu 13-16 _06
+> **Team Members:**
+>
+> - **Yichen Luo** – Backend Development
+> - **Xitong Zeng** – Database Design
+> - **Li Yang** – Frontend Development
+> - **Xin Zhang** – Documentation & Testing
 
 ---
 
 ## MVP Overview
-- Accounts & roles: **Patient / Doctor**
-- Doctor search & details, bookable slots (placeholders ready)
-- Appointment create / double-booking prevention / reschedule & cancel policy (≤2h locked)
-- History, rating, messaging (later)
-- Custom **user-facing dashboard** (non–Django Admin)
+- The **Dental Appointment Scheduling System** is a full-stack web application built with **Django (MVT)** and **React.js**, designed to provide a **conflict-free, real-time appointment platform** for patients and doctors.
+
+  ### Objectives
+
+  - Enable **patients** to easily find dentists, view available time slots, and book appointments within 60 seconds.
+  - Allow **doctors** to manage weekly availability and view their daily schedules.
+  - Prevent **double-booking conflicts** and enforce **2-hour cancellation policies**.
+  - Improve scheduling efficiency and user satisfaction in small-to-medium clinics.
 
 ---
 
-## Yichen (Owner A: Backend & MVT) — Completed
-**Matches rubric: MVT, modular routing, exception handling, split settings (dev/prod), static/media setup**
-
-- **MVT skeleton**: `accounts/ clinics/ appointments/ dashboard/ common/`
-- **Modular routing**: root `config/urls.py` only `include`s each app’s `urls.py`
-- **Unified response & exceptions**: `common/responses.py (ok/err)`, `common/exceptions.py`, `common/middleware.py`
-- **Split settings**: `config/settings/{base,dev,prod}.py` (and `settings/__init__.py` defaults to `dev`)
-- **Static/Media**: `STATIC_*`, `MEDIA_*` configured; `templates/` ready
-- **Entrypoints**: `config/wsgi.py`, `config/asgi.py`
-- **Custom user**: `accounts.User(AbstractUser)` + `role` (`PATIENT` / `DOCTOR`) with migrations
-- **Endpoints (AJAX-ready placeholders / minimal auth implemented)**
-  - `GET /api/ping` (health; also issues CSRF)
-  - `GET /api/dentists` (empty list + paging shape)
-  - `GET /api/appointments/my` (empty list + paging shape)
-  - `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`
-  - `GET /dashboard/` (user dashboard placeholder)
-- **API Contract**: `docs/api.md` (v0.1 template for team alignment)
-
-> Bonus (recommended): add **Password Validators** and minimal **LOGGING** in `config/settings/base.py`.
-
----
-
-### Appendix: Auth (minimal backend) — Quick Notes
-- **Session-based login** (Django Session + CSRF), not JWT
-- **Password complexity** via `AUTH_PASSWORD_VALIDATORS` (len≥8, no common/number-only, avoid similarity)
-- **Unified response**: success `{ ok:true, data:{...} }`; failure `{ ok:false, error:{ code, message } }`
-- **Endpoints (Base URL `/api`)**
-  | Method | Path                | Purpose                     | JSON Example                  |
-  |-------:|---------------------|-----------------------------|-------------------------------|
-  | GET    | `/api/ping`         | Health & issue CSRF cookie  | —                             |
-  | POST   | `/api/auth/register`| Register                    | `{ "name":"Alice","email":"a@a.com","password":"Abcd1234!" }` |
-  | POST   | `/api/auth/login`   | Login (session)             | `{ "email":"a@a.com","password":"Abcd1234!" }` |
-  | POST   | `/api/auth/logout`  | Logout                      | `{}`                          |
-  | GET    | `/api/auth/me`      | Current user                | —                             |
-
-**Success example**
-```json
-{ "ok": true, "data": { "id": 1, "username": "a@a.com", "email": "a@a.com", "role": "PATIENT" } }
-
-```
-### Backend Authentication & Infrastructure Tests (Completed)
-
-#### What we finished
-
-- **CSRF flow fixed**  
-  - Updated `base.py` → `CSRF_COOKIE_HTTPONLY = False`  
-  - Now frontend JS can read `csrftoken`, so no more `403 CSRF verification failed`.
-
-- **Register API checked**  
-  - Registered a new user with a random email (`bob${Date.now()}@test.com`).  
-  - Got the correct JSON format `{ok: true, data: {...}}`, data saved in DB.  
-  - When trying the same email again, it returned `{ok: false, error:{ code:'CONFLICT' }}`, which is the expected behavior.
-
-- **Login API checked**  
-  - Logged in with the new account.  
-  - Session created successfully, `/api/auth/me` returned correct user info: `id, username, email, role`.  
-  - Matches the format defined in the README appendix.
-
-- **Logout API checked**  
-  - Called `/api/auth/logout` → session cleared.  
-  - Accessing `/api/auth/me` again returned 401 (not logged in).  
-
-- **Full round-trip works**  
-  - Register → Login → Me → Logout → Me again.  
-  - Everything works end-to-end: session handling, CSRF check, and unified JSON responses are now stable.  
-  - This matches the “minimal Auth implementation” in the README.
 
 
-###  Directory Layout & Responsibilities
-```text
-dental_app/
-├─ manage.py
-├─ docs/
-│  └─ api.md                  # API contract (v0.1) for the team
-├─ config/
-│  ├─ urls.py                 # Root router: only include app-level urls (modular)
-│  ├─ wsgi.py / asgi.py       # Entrypoints
-│  └─ settings/
-│     ├─ base.py              # Common settings (apps/middleware/static/media/templates)
-│     ├─ dev.py               # Dev (DEBUG=True, console email backend)
-│     ├─ prod.py              # Prod placeholder (demonstrates split)
-│     └─ __init__.py          # default: from .dev import *
-├─ common/                    # Cross-cutting backend layer
-│  ├─ responses.py            # ok()/err() unified JSON
-│  ├─ exceptions.py           # DomainError + error codes
-│  ├─ middleware.py           # Exception→JSON, session idle timeout
-│  ├─ http.py                 # Paging & param parsing (consistent list APIs)
-│  ├─ policies.py             # RESCHEDULE_WINDOW_HOURS = 2 (single source of truth)
-│  └─ auth.py                 # Decorators: @require_role("DOCTOR"/"PATIENT"), @require_auth
-├─ accounts/                  # Account domain
-│  ├─ models.py               # User(AbstractUser) + role
-│  ├─ urls.py                 # /api/ping, /api/auth/
-│  └─ views.py                # ping + auth endpoints (minimal)
-├─ clinics/                   # Doctors/clinics/availability (placeholders)
-│  ├─ urls.py                 # /api/dentists, /{id}, /{id}/slots
-│  └─ views.py
-├─ appointments/              # Appointments domain (placeholders)
-│  ├─ urls.py                 # /api/appointments, /api/appointments/my
-│  └─ views.py
-├─ dashboard/                 # User-facing dashboard (non-Admin)
-│  ├─ urls.py                 # /dashboard/
-│  └─ views.py
-├─ templates/                 # Templates (base.html, error pages)
-│  ├─ 404.html                # Friendly 404
-│  ├─ 500.html                # Friendly 500
-│  ├─ daash_doctor.html       
-│  ├─ daash_patient.html       
-│  └─ base.html               # Base template
-└─ static/                    # CSS/JS maintained by frontend
+## Database Setup and Structure
 
-```
+This project uses **PostgreSQL 15** with a database named **`clinic_management`** and schema **`medical_appointment`**.
+The schema has been refactored in **Phase 1** to support multi-clinic doctors and advanced appointment tracking.
 
-## Database & Security
-### Dental Appointment Scheduling DB (PostgreSQL)
-Target database (from Django settings):
-- Name: `clinic_management`
-- User: `postgres`
-- Password: `postgres`
-- Host: `localhost`
-- Port: `5432`
+###  Database Refactoring Summary
 
-###Install PostgreSQL
-- macOS (Homebrew):
-`brew install postgresql@15`
-`brew services start postgresql@15`
-`psql --version`
+- **Removed:** legacy `admin` table (admins now live in `accounts_user` with `role='Admin'`).
+- **Added:** `doctor_clinics` (many-to-many junction between doctors and clinics).
+- **Added:** appointment cancellation tracking fields
+   (`cancelled_at`, `cancelled_by_id`, `cancellation_reason`, `updated_at`).
+- **Removed:** `clinics.doctor_id` (replaced by many-to-many relationship).
 
-- Windows
-download installer from https://www.postgresql.org/download/windows/
+###  macOS
 
-###Create/reset the project database
-`cd ../ELEC9609/Project/Thu-13-16-06`
-`export PGPASSWORD=postgres`
-`dropdb -h localhost -p 5432 -U postgres clinic_management || true`
-`psql -h localhost -p 5432 -U postgres -d postgres -c "SELECT pg_terminate_backend(pid) FROM`
-`pg_stat_activity WHERE datname='clinic_management' AND pid <> pg_backend_pid();" || true`
-`dropdb -h localhost -p 5432 -U postgres clinic_management || true`
-`createdb -h localhost -p 5432 -U postgres clinic_management`
+1. **Install PostgreSQL 15**
 
-###Initialize the schema
-`psql -h localhost -p 5432 -U postgres -d clinic_management -f docs/db/init.sql`
+   ```bash
+   brew install postgresql@15
+   brew services start postgresql@15
+   ```
 
-Export data to JSON for teammates:
-`python3 manage.py dumpdata accounts --indent 2 > docs/db/dumps/accounts.json`
-`python3 manage.py dumpdata clinics --indent 2  > docs/db/dumps/clinics.json`
-`python3 manage.py dumpdata appointments --indent 2 > docs/db/dumps/appointments.json`
+2. **Create or reset the database**
 
-Import data to JSON for teammates:
-`python3 manage.py migrate`
-`python3 manage.py loaddata docs/db/dumps/accounts.json`
-`python3 manage.py loaddata docs/db/dumps/clinics.json`
-`python3 manage.py loaddata docs/db/dumps/appointments.json`
+   ```bash
+   export PGPASSWORD=postgres
+   dropdb -h localhost -p 5432 -U postgres clinic_management || true
+   createdb -h localhost -p 5432 -U postgres clinic_management
+   ```
 
-### C. Frontend & Modern Web — Suggested Next Steps
+3. **Initialize schema**
 
-- **Templates (`templates/`)**  
-  Example: `templates/dentists_list.html`
+   ```bash
+   psql -h localhost -p 5432 -U postgres -d clinic_management -f docs/db/init.sql
+   ```
 
-- **Static files (`static/`)**  
-  - `static/css/app.css`  
-  - `static/js/app.js`
+4. **Run migrations and load sample data**
 
-- **AJAX**  
-  Use `fetch('/api/...')` to render lists and handle form responses, following `docs/api.md`.
+   ```bash
+   source .venv/bin/activate
+   python manage.py migrate
+   python manage.py populate_sample_data
+   ```
 
-- **Modern frontend (optional)**  
-  - Component bundler (Vite / Webpack)  
-  - Or WebSocket for real-time updates (e.g. notifications, booking status)
+### Windows 
 
----
+1. **Install PostgreSQL 15**
 
-### D. Testing, Docs & Project Management — Suggested Next Steps
+   ```powershell
+   choco install postgresql15 -y
+   $env:Path += ";C:\Program Files\PostgreSQL\15\bin"
+   ```
 
-- **Tests**  
-  - Location: `accounts/tests/`, `clinics/tests/`, `appointments/tests/`  
-  - Cover: views, models, core logic  
-  - Run with:  
-    ```bash
-    python manage.py test -v 2
-    ```
+2. **Create or reset the database**
 
-- **Docs**  
-  - Keep `docs/api.md` updated when adding or changing endpoints.
+   ```powershell
+   $env:PGPASSWORD = 'postgres'
+   dropdb   -h localhost -p 5432 -U postgres clinic_management 2>$null
+   createdb -h localhost -p 5432 -U postgres clinic_management
+   ```
 
-- **Repository management**  
-  - Use branches / PR / code reviews  
-  - Keep `.gitignore` clean  
-  - Keep `README` updated
+3. **Initialize schema**
 
----
+   ```powershell
+   psql -h localhost -p 5432 -U postgres -d clinic_management -f "docs\db\init.sql"
+   ```
 
-### Local Run (Windows + VSCode)
+4. **Run migrations and load sample data**
 
-- `config/settings/__init__.py` already defaults to `dev`, no environment variables needed.
+   ```powershell
+   .venv\Scripts\Activate.ps1
+   python manage.py migrate
+   python manage.py populate_sample_data
+   ```
 
-**Install (PostgreSQL setup):**
-```bash
-# Install PostgreSQL
-brew install postgresql@15
-brew services start postgresql@15
+### Database Structure
 
-# Install Python dependencies
-pip install -r requirements.txt
-
-# Create database
-export PATH="/opt/homebrew/opt/postgresql@15/bin:$PATH"
-createdb clinic_management
-```
-### Docs
-- Keep `docs/api.md` up to date.
-- Update it whenever endpoints are added or changed.
-
-### Repository Management
-- Use branches, pull requests, and code reviews.
-- Keep `.gitignore` clean.
-- Keep `README` updated.
-
-### Local Run (Windows + VSCode)
-- `config/settings/__init__.py` already defaults to `dev`; no environment variables needed.
-
-#### Install (minimal)
-- `pip install django`
-
-#### Migrations (completed)
-- `python manage.py makemigrations accounts` ✅
-- `python manage.py makemigrations clinics` ✅
-- `python manage.py makemigrations appointments` ✅
-- `python manage.py migrate` ✅
-
-#### Start server
-- `python manage.py runserver`
-
-#### Quick self-test
-- http://127.0.0.1:8000/api/ping
-- http://127.0.0.1:8000/api/dentists
-
----
-
-### Quick Self-Test (new in this round)
-- **CSRF flow fixed**: set `CSRF_COOKIE_HTTPONLY=False` (dev); cookie is readable by JS; no more 403.
-- **Auth round-trip validated**: Register → Login → `/api/auth/me` → Logout works with unified JSON responses.
-- **Conflict handling**: duplicate email returns `{ ok:false, error:{ code:'CONFLICT' } }`.
-- **Role guards sanity check** (via temporary debug endpoints): expected 401 / 403 / 200 responses observed.
-- **Paging helper sanity check**: `/dashboard/debug/users` returns `meta.page` and `page_size`, with bounded data length.
+| Table                  | Purpose                      | Notes                           |
+| ---------------------- | ---------------------------- | ------------------------------- |
+| **accounts_user**      | Authentication for all roles | includes Admin, Doctor, Patient |
+| **clinics**            | Clinic details               | 3 sample records                |
+| **doctor**             | Doctor profiles              | 3 sample records                |
+| **patient**            | Patient profiles             | 5 sample records                |
+| **specialty**          | Medical specialties          | 5 sample records                |
+| **doctor_clinics**     | Doctor–Clinic link (M:M)     | 6 relationships                 |
+| **doctor_specialties** | Doctor–Specialty link (M:M)  | 5 relationships                 |
+| **appointments**       | Appointment data             | includes cancellation tracking  |
+| **availabilities**     | Doctor available slots       | updated by triggers             |
 
 
-### Database Self-Test
 
-Run a quick end-to-end DB check that creates sample users, clinic, specialty, availability, appointment, and an audit log, then prints a summary. Add `--cleanup` to remove test data after.
-
-```bash
-python manage.py db_selftest
-python manage.py db_selftest --cleanup
-```
-
-Windows PowerShell:
-```powershell
-python manage.py db_selftest
-python manage.py db_selftest --cleanup
-```
-
-## Frontend (React SPA)
+## Frontend Startup Guide
 
 - New `frontend/` directory contains a React 18 + MUI single-page app scaffolded per assignment guide.
 - Uses axios with session-based auth and CSRF headers aligned to the Django backend JSON format.
 - Key routes: patient and doctor dashboards via React Router + context-based auth guard.
 - Install deps with `npm install` inside `frontend/`, start dev server via `npm start` (expects backend at `http://localhost:8000`).
 
-### Setup
+### **Setup**
 
 Following the command line in /frontend
 
@@ -305,8 +145,6 @@ npm start
 http://localhost:3000/login
 ```
 
-
-
 **To avoid cross-origin issue:**
 
 we added proxy in `frontend/package.json`
@@ -323,9 +161,177 @@ REACT_APP_POLLING_INTERVAL=30000
 REACT_APP_SESSION_TIMEOUT=1800000
 ```
 
+------
 
 
-## **Backend Test Workflow (Windows + PostgreSQL Setup)**
+
+## Backend Startup Guide
+
+This document covers everything needed to boot the Django backend for the Dental Appointment Scheduling System on macOS and Windows. The backend targets **Python 3.11+** and **PostgreSQL 15** with a database named `clinic_management` and the schema `medical_appointment` (enforced via `config/settings/dev.py`).
+
+- Default settings: `config/settings/__init__.py` imports `dev`, so no extra `DJANGO_SETTINGS_MODULE` export is required for local work.
+- Unified JSON responses: success `{ "ok": true, "data": {} }`, failure `{ "ok": false, "error": { "code", "message" } }`.
+- Health check and auth sanity endpoints live under `/api` (see `docs/api.md` for the full contract).
+
+---
+
+### Quick Start (all platforms)
+
+1. Ensure PostgreSQL is running locally and the `clinic_management` database + `medical_appointment` schema exist (`docs/db/init.sql` sets this up).
+2. Create/activate a Python virtual environment.
+3. `pip install -r requirements.txt`
+4. `python manage.py migrate`
+5. (Optional) `python manage.py populate_sample_data`
+6. `python manage.py runserver`
+7. Hit `http://127.0.0.1:8000/api/ping` to confirm the backend is serving requests.
+
+---
+
+### macOS 
+
+> Replace `pip` with `pip3` if your system defaults to Python 2.x.
+
+**1. Install prerequisites**
+
+```bash
+brew install postgresql@15
+brew services start postgresql@15
+python3 --version
+pip3 --version
+```
+
+**2. Create/reset the database**
+
+```bash
+export PGPASSWORD=postgres
+dropdb   -h localhost -p 5432 -U postgres clinic_management 2>/dev/null || true
+createdb -h localhost -p 5432 -U postgres clinic_management
+psql -h localhost -p 5432 -U postgres -d clinic_management -f docs/db/init.sql
+```
+
+The SQL script ensures the `medical_appointment` schema exists and is set as the default search_path so that Django migrations target the correct schema.
+
+**3. Prepare the Python environment**
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install --upgrade pip
+pip install -r requirements.txt
+```
+
+**4. Run migrations and seed sample data**
+
+```bash
+python manage.py migrate
+python manage.py populate_sample_data   # optional but gives usable accounts & clinics
+```
+
+Sample logins (from `readme_database.md`):
+
+- Admin `admin@clinic.com / Admin123!@#`
+- Doctor `dr.smith@clinic.com / Doctor123!@#`
+- Patient `john.doe@example.com / Patient123!@#`
+
+**5. Launch the development server**
+
+```bash
+python manage.py runserver 0.0.0.0:8000
+```
+
+**6. Smoke-test the API**
+
+```bash
+curl http://127.0.0.1:8000/api/ping
+curl http://127.0.0.1:8000/api/dentists
+```
+
+Both endpoints should return `{ "ok": true, ... }` payloads.
+
+---
+
+### Windows 
+
+> Run PowerShell as a regular user unless you are installing system packages; admin rights are only required for Chocolatey or the PostgreSQL installer.
+
+**1. Install prerequisites**
+
+```powershell
+# Option A: installer from postgresql.org
+# Option B: Chocolatey (admin shell)
+choco install postgresql15 -y
+$env:Path += ";C:\Program Files\PostgreSQL\15\bin"
+
+python --version   # or py --version
+pip --version
+```
+
+**2. Create/reset the database**
+
+```powershell
+$env:PGPASSWORD = 'postgres'
+dropdb   -h localhost -p 5432 -U postgres clinic_management 2>$null
+createdb -h localhost -p 5432 -U postgres clinic_management
+psql -h localhost -p 5432 -U postgres -d clinic_management -f "docs\db\init.sql"
+```
+
+**3. Prepare the Python environment**
+
+```powershell
+py -3.11 -m venv .venv          # adjust version if needed
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+pip install -r requirements.txt
+```
+
+**4. Run migrations and optional seed data**
+
+```powershell
+python manage.py migrate
+python manage.py populate_sample_data
+```
+
+**5. Launch the development server**
+
+```powershell
+python manage.py runserver
+```
+
+**6. Smoke-test the API**
+
+```powershell
+Invoke-WebRequest http://127.0.0.1:8000/api/ping | Select-Object -ExpandProperty Content
+Invoke-WebRequest http://127.0.0.1:8000/api/dentists | Select-Object -ExpandProperty Content
+```
+
+---
+
+### Environment Variables & Configuration
+
+- Database overrides (optional): `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT`. Defaults match the commands above (`clinic_management / postgres / postgres / localhost / 5432`).
+- `DATABASES["default"]["OPTIONS"]["options"] = "-c search_path=medical_appointment"` so your PostgreSQL role must be allowed to create/read objects in that schema.
+- Tests: `DJANGO_SETTINGS_MODULE=config.settings.test` (see `config/settings/test.py`).
+- Static files & templates are configured in `config/settings/base.py`; no manual steps required for local dev.
+
+---
+
+### Useful Django Commands
+
+```bash
+python manage.py createsuperuser       # add admin accounts
+python manage.py db_selftest           # insert & verify representative DB records
+python manage.py db_selftest --cleanup # remove the records created by the self-test
+python manage.py shell_plus            # (if django-extensions installed) inspect data
+python manage.py showmigrations        # confirm migration status
+```
+
+Windows users can run the same commands after activating `.venv\Scripts\Activate.ps1`.
+
+
+
+## **Test Work flow **
+
+### **Windows**
 
 - **Activate virtual environment:** 
 
@@ -376,5 +382,116 @@ REACT_APP_SESSION_TIMEOUT=1800000
   deactivate
   ```
 
-  
+
+
+### **MacOS**
+
+- **Activate virtual environment:**
+
+  ```
+  # switch to local project root path
+  cd ~/USYD/class/ELEC3609\ Internet\ Software\ Platforms/project/code
+  ```
+
+  If you already have a virtual environment, activate it:
+
+  ```
+  source .venv/bin/activate
+  ```
+
+- **Install test dependencies:**
+
+  ```
+  pip install coverage pyotp
+  ```
+
+- **Configure Django for tests:**
+   Set the environment variable for test configuration:
+
+  ```
+  export DJANGO_SETTINGS_MODULE=config.settings.test
+  ```
+
+- **Execute test suite with coverage:**
+
+  ```
+  coverage run manage.py test
+  ```
+
+- **Inspect coverage summary:**
+
+  ```
+  coverage report -m
+  ```
+
+- **(Optional) Generate HTML coverage report:**
+
+  ```
+  coverage html && open htmlcov/index.html
+  ```
+
+- **Deactivate virtual environment when finished:**
+
+  ```
+  deactivate
+  ```
+
+------
+
+
+
+## **API Documentation**
+
+The backend provides a REST-style API designed for the **Dental Appointment Scheduling System**, exposing resources for authentication, doctor self-service, patient booking, and administrative management.
+
+All responses follow a unified JSON envelope format:
+
+```json
+# Success
+{ "ok": true, "data": { ... }, "meta": { ... } }
+
+# Error
+{ "ok": false, "error": { "code": "...", "message": "..." } }
+```
+
+### **Base URL**
+
+```url
+http://127.0.0.1:8000/api
+```
+
+### **Core Endpoint Categories**
+
+| Category             | Description                                                  | Example Endpoints                                            |
+| -------------------- | ------------------------------------------------------------ | ------------------------------------------------------------ |
+| **Health Check**     | Verify service availability                                  | `GET /api/ping`                                              |
+| **Authentication**   | User registration, login/logout, session validation          | `/api/auth/register`, `/api/auth/login`, `/api/auth/logout`, `/api/auth/me` |
+| **Doctor Portal**    | Manage doctor profiles, create availabilities, view schedules | `/api/doctors/me`, `/api/availability`, `/api/appointments/doctor-schedule` |
+| **Patient Booking**  | Browse and book available slots, view or cancel appointments | `/api/appointments/available-summary`, `/api/appointments`, `/api/appointments/my`, `/api/appointments/{id}/cancel` |
+| **Clinic Directory** | Retrieve clinic information                                  | `/api/clinics`                                               |
+| **Admin Panel**      | Manage users, doctors, patients, and appointments            | `/api/admin/doctors`, `/api/admin/users`, `/api/admin/appointments` |
+
+
+
+### **Full Reference**
+
+For detailed request/response examples, payload schemas, and pagination rules, please refer to the full API specification:
+
+Project Path: **readme_api.md**
+
+GitHub Link: [readme_api](https://github.sydney.edu.au/2025S2-INTERNET-SOFTWARE-PLATFORM/Thu-13-16-06/blob/main/readme_api.md)
+
+------
+
+
+
+## Known Issues & Planned Improvements
+
+1. **Dentist discovery endpoints are placeholders.** `GET /api/dentists`, `GET /api/dentists/{id}`, and the related slot feed still return empty scaffolding (`clinics/views.py:11-34`). Frontend callers currently see no real-time availability until these routes are wired to `DoctorMA`/`AvailabilityMA`. _Planned fix:_ hydrate responses from the medical_appointment schema (or new managed models) so search, detail, and slot data reflect real clinicians.
+
+2. **Legacy schema dependency causes brittle setup.** Several admin and scheduling views query unmanaged tables inside the `medical_appointment` schema. If `docs/db/init.sql` is skipped or the schema name changes, endpoints fall back to empty data or raise `ProgrammingError: relation ... does not exist` (`accounts/views.py:214-353`, `appointments/views.py:937-1046`). _Planned fix:_ either ship migrations that create the same tables in Django or add runtime feature flags to short-circuit those features until the schema is provisioned.
+
+3. **User data can drift between Django and legacy tables.** Admin user edits attempt to mirror emails/roles into `doctor`, `patient`, and `admin` tables via raw SQL (`accounts/views.py:702-761`), but failures are silently ignored. That means profile changes may not reach the scheduling schema, breaking downstream joins. _Planned fix:_ move clinicians/patients fully into Django models and expose management commands to re-sync legacy data during the transition period.
+
+4. **Doctor-side tooling lacks validation feedback in UI.** Availability creation, schedule views, and cancellation flows rely on raw SQL errors for edge cases (e.g., overlapping slots, clinic assignments). The React dashboard does not yet surface those errors, so doctors only see toast failures without actionable guidance. _Planned fix:_ expose structured error codes/messages in the frontend and add pre-flight validation (clinic assignments, slot collisions) before submitting mutations.
 

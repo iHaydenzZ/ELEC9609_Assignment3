@@ -7,6 +7,8 @@
 > - **Yichen Luo** – Backend Development
 > - **Xitong Zeng** – Database Design
 > - **Li Yang** – Frontend Development
+> **Note:** Earlier commits were made under a different email(3236560971yl@gmail.com) before university LDAP synchronization.
+Verified contributions are now recorded under the university account **lyan0201@uni.sydney.edu.au**.
 > - **Xin Zhang** – Documentation & Testing
 
 ---

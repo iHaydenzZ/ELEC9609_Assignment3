@@ -38,6 +38,7 @@ class AdminDoctorViewTests(TestCase):
         self._doctor.refresh_from_db = MagicMock()
 
     def test_admin_doctor_list_returns_serialized_records(self):
+        # simulate a doctor and specialty
         specialty = SimpleNamespace(id=3, name="Orthodontics", description="Braces", fee=150.0)
         doctor = SimpleNamespace(
             id=1,
@@ -48,11 +49,24 @@ class AdminDoctorViewTests(TestCase):
             role="Doctor",
             specialty=specialty,
         )
+        # MagicMock伪装创建数据库，其实是用假的管理器顶替真数据库
+        # 对应语句：DoctorMA.objects
         mock_manager = MagicMock()
+        # 构造假的对象，没有调用任何orm
         mock_select = MagicMock()
+        # 当有人调用 .order_by(...)，就假装查完库，把 [doctor] 给它
         mock_select.order_by.return_value = [doctor]
+        """
+        doctors = DoctorMA.objects.select_related("specialty").order_by("id")
+        意思：ORM 在查医生时，顺便把 specialty（医生的专科）一起查出来，避免之后每条记录再查一次数据库
+        """
         mock_manager.select_related.return_value = mock_select
 
+        # 指定伪装的对象，这里是DoctorMA
+        """
+        reverse("admin-doctor-list")	根据路由名称找到对应的 URL
+        self.client.get(...)	让 Django 的测试客户端去访问那个 API
+        """
         with patch("accounts.views.DoctorMA.objects", mock_manager):
             response = self.client.get(reverse("admin-doctor-list"))
 

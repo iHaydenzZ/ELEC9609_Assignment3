@@ -10,6 +10,10 @@ const unwrap = (response, fallbackMessage) => {
   throw error;
 };
 
+/*
+* 就是把后端统一的 { ok: true|false, data|error } 包装拆开：如果 response.data.ok 为真，就返回整个响应体；
+* 否则提取 response.data.error.message（没有就用你传入的备用文案），构造一个 Error 并抛出
+* */
 export const adminService = {
   listDoctors: async () => {
     const response = await api.get('/admin/doctors');

@@ -7,6 +7,8 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from accounts.models import PatientMA
+
 
 User = get_user_model()
 
@@ -99,6 +101,27 @@ class AppointmentPatientViewTests(TestCase):
         self.assertEqual(payload["data"][0]["doctor_name"], "Dr Smith")
         self.assertTrue(payload["meta"]["upcoming_only"])
 
+    def test_list_my_appointments_validation_paths(self):
+        self.client.logout()
+        response = self.client.get(reverse("appointment-my"))
+        self.assertEqual(response.status_code, 401)
+
+        doctor_user = User.objects.create_user(
+            username="doctor@example.com",
+            email="doctor@example.com",
+            password="StrongPass123!",
+            role=User.Roles.DOCTOR,
+        )
+        self.client.force_login(doctor_user)
+        response = self.client.get(reverse("appointment-my"))
+        self.assertEqual(response.status_code, 403)
+
+        self.client.logout()
+        self.client.force_login(self.patient)
+        with patch("appointments.views.PatientMA.objects.get", side_effect=PatientMA.DoesNotExist):
+            response = self.client.get(reverse("appointment-my"))
+        self.assertEqual(response.status_code, 404)
+
     def test_available_summary_groups_by_doctor(self):
         now = timezone.now()
         specialty = SimpleNamespace(id=5, name="Dentistry")
@@ -144,6 +167,53 @@ class AppointmentPatientViewTests(TestCase):
         self.assertEqual(body["data"][0]["remainingCount"], 2)
         names = [spec["name"] for spec in body["data"][0]["specialties"]]
         self.assertIn("Surgery", names)
+
+    def test_available_summary_handles_numeric_filters_and_missing_doctors(self):
+        now = timezone.now()
+        specialty = SimpleNamespace(id=5, name="Dentistry")
+        doctor = SimpleNamespace(id=3, name="Dr Example", email="doc@example.com", specialty=specialty)
+        clinic = SimpleNamespace(clinic_id=9, name="Harbour Clinic", address="456 Road")
+        availability_with_doctor = SimpleNamespace(
+            doctor=doctor,
+            clinic=clinic,
+            start_time=now + timedelta(hours=2),
+            available=True,
+        )
+        availability_without_doctor = SimpleNamespace(
+            doctor=None,
+            clinic=clinic,
+            start_time=now + timedelta(hours=4),
+            available=True,
+        )
+        queryset = _AvailabilityQueryStub([availability_without_doctor, availability_with_doctor])
+        extra_specialty = SimpleNamespace(id=11, name="Surgery", fee=250.0, description="Desc")
+
+        with patch("appointments.views.AvailabilityMA.objects") as mock_avail, patch(
+            "appointments.views.DoctorSpecialtyMA.objects"
+        ) as mock_links:
+            mock_avail.select_related.return_value = queryset
+            link_qs = MagicMock()
+            link_qs.filter.return_value = [
+                SimpleNamespace(doctor_id=doctor.id, specialty=extra_specialty),
+                SimpleNamespace(doctor_id=doctor.id, specialty=None),
+            ]
+            mock_links.select_related.return_value = link_qs
+
+            response = self.client.get(
+                reverse("appointment-available-summary"),
+                {
+                    "date": now.date().isoformat(),
+                    "clinic": str(clinic.clinic_id),
+                    "specialty": "Dent",
+                    "doctor": "Example",
+                },
+            )
+
+        self.assertEqual(response.status_code, 200)
+        body = response.json()
+        self.assertEqual(body["meta"]["clinics"][0]["id"], clinic.clinic_id)
+        self.assertGreaterEqual(body["data"][0]["remainingCount"], 1)
+        self.assertIn("Surgery", [spec["name"] for spec in body["data"][0]["specialties"]])
 
     def test_list_clinics_returns_serialized_data(self):
         clinics = [SimpleNamespace(clinic_id=1, name="Central Clinic", address="123 St", phone="555", opening_hours="9-5")]

@@ -83,6 +83,7 @@ def _serialize_patient_profile(patient: PatientMA) -> dict:
         "role": getattr(patient, "role", None),
     }
 
+# 每次访问这个接口的时候，都给浏览器发 CSRF Cookie
 @ensure_csrf_cookie  # set CSRF cookie on GET
 @require_GET
 def ping(request):

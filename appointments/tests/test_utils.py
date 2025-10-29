@@ -36,6 +36,11 @@ class AppointmentViewHelperTests(SimpleTestCase):
         request._body = json.dumps(payload).encode("utf-8")
         self.assertEqual(_json_body(request), payload)
 
+    def test_json_body_returns_empty_dict_when_body_missing(self):
+        request = self.factory.post("/", data={}, content_type="application/json")
+        request._body = b""
+        self.assertEqual(_json_body(request), {})
+
     def test_ensure_admin_requires_authenticated_admin(self):
         not_auth = SimpleNamespace(user=SimpleNamespace(is_authenticated=False))
         with self.assertRaises(DomainError) as exc:

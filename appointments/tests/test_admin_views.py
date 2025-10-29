@@ -9,6 +9,7 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
+from appointments.models import AppointmentMA
 from common.exceptions import E_VALIDATION
 
 User = get_user_model()
@@ -155,3 +156,68 @@ class AppointmentAdminViewTests(TestCase):
 
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.json()["error"]["code"], E_VALIDATION)
+
+    def test_admin_appointment_list_validation_errors(self):
+        queryset = _QueryStub([])
+        with patch("appointments.views.AppointmentMA.objects") as mock_objects:
+            mock_objects.select_related.return_value = queryset
+            response = self.client.get(reverse("admin-appointment-list"), {"status": "invalid"})
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()["error"]["code"], E_VALIDATION)
+
+        with patch("appointments.views.AppointmentMA.objects") as mock_objects:
+            mock_objects.select_related.return_value = queryset
+            response = self.client.get(reverse("admin-appointment-list"), {"limit": "0"})
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()["error"]["code"], E_VALIDATION)
+
+    def test_admin_appointment_detail_not_found_and_payload_errors(self):
+        with patch("appointments.views.AppointmentMA.objects") as mock_objects:
+            mock_qs = MagicMock()
+            mock_qs.get.side_effect = AppointmentMA.DoesNotExist
+            mock_objects.select_related.return_value = mock_qs
+            response = self.client.get(reverse("admin-appointment-detail", args=[999]))
+        self.assertEqual(response.status_code, 404)
+
+        with patch("appointments.views.AppointmentMA.objects") as mock_objects:
+            mock_qs = MagicMock()
+            mock_qs.get.return_value = self.appointment
+            mock_objects.select_related.return_value = mock_qs
+
+            invalid_payloads = [
+                ("[]", "application/json"),
+                (json.dumps({"billingStatus": ""}), "application/json"),
+                (json.dumps({"fee": "abc"}), "application/json"),
+                (json.dumps({"fee": -5}), "application/json"),
+                (json.dumps({"currency": ""}), "application/json"),
+                (json.dumps({"paidAt": "not-a-date"}), "application/json"),
+            ]
+            for body, content_type in invalid_payloads:
+                response = self.client.patch(
+                    reverse("admin-appointment-detail", args=[self.appointment.id]),
+                    data=body,
+                    content_type=content_type,
+                )
+                self.assertEqual(response.status_code, 400)
+
+    def test_admin_appointment_detail_autosets_paid_timestamp(self):
+        appointment = self.appointment
+        appointment.billing_status = "Pending"
+        appointment.paid_at = None
+        with patch("appointments.views.AppointmentMA.objects") as mock_objects, patch(
+            "appointments.views.timezone.now", return_value=timezone.now()
+        ) as mock_now:
+            mock_qs = MagicMock()
+            mock_qs.get.return_value = appointment
+            mock_objects.select_related.return_value = mock_qs
+
+            response = self.client.patch(
+                reverse("admin-appointment-detail", args=[appointment.id]),
+                data=json.dumps({"billingStatus": "paid"}),
+                content_type="application/json",
+            )
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()["data"]
+        self.assertEqual(payload["billingStatus"], "paid")
+        self.assertIsNotNone(appointment.paid_at)

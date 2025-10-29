@@ -3,6 +3,8 @@ from unittest.mock import MagicMock, patch
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 
+from accounts.models import DoctorMA
+
 
 User = get_user_model()
 
@@ -42,6 +44,15 @@ class AppointmentEndpointValidationTests(TestCase):
         body = response.json()
         self.assertFalse(body["ok"])
         self.assertEqual(body["error"]["code"], "VALIDATION_ERROR")
+
+    def test_doctor_available_slots_returns_not_found_for_unknown_doctor(self):
+        with patch("appointments.views.DoctorMA.objects.get", side_effect=DoctorMA.DoesNotExist):
+            response = self.client.get(
+                "/api/appointments/doctor-available-slots",
+                {"date": "2024-05-01", "doctor_id": "123"},
+            )
+        self.assertEqual(response.status_code, 404)
+        self.assertFalse(response.json()["ok"])
 
     def test_admin_appointment_list_requires_authentication(self):
         response = self.client.get("/api/admin/appointments")

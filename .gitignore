@@ -13,3 +13,9 @@ frontend/build/
 #docs/db/dumps/
 #docs/db/init.sql
 #docs/db/schema.sql
+temp_files/
+.DS_Store
+.idea/
+.vscode/
+*.log
+.claude

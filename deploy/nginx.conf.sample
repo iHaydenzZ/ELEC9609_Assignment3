@@ -1,0 +1,48 @@
+server {
+    listen 80;
+    server_name _;
+
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl http2;
+    server_name _;
+
+    # Update paths if you use a trusted certificate instead of self-signed
+    ssl_certificate /etc/ssl/certs/clinic.crt;
+    ssl_certificate_key /etc/ssl/private/clinic.key;
+
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_ciphers HIGH:!aNULL:!MD5;
+    add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;
+    add_header X-Content-Type-Options nosniff;
+    add_header X-Frame-Options DENY;
+    add_header Referrer-Policy strict-origin-when-cross-origin;
+
+    client_max_body_size 20m;
+
+    location /static/ {
+        alias /srv/clinic-platform/staticfiles/;
+        expires 7d;
+        add_header Cache-Control "public";
+    }
+
+    location /media/ {
+        alias /srv/clinic-platform/media/;
+    }
+
+    location /app/ {
+        alias /var/www/frontend/;
+        try_files $uri $uri/ /app/index.html;
+    }
+
+    location / {
+        include uwsgi_params;
+        uwsgi_pass unix:/run/uwsgi/clinic.sock;
+        uwsgi_read_timeout 60s;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}

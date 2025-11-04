@@ -308,6 +308,46 @@ Invoke-WebRequest http://127.0.0.1:8000/api/dentists | Select-Object -ExpandProp
 
 ---
 
+## Deployment Checklist
+
+> Use these steps before copying artefacts to AWS. Paths assume the project root on your workstation.
+
+1. **Environment file**  
+   - Copy `.env.prod.example` to `.env.prod` and fill `SECRET_KEY`, database credentials, `ALLOWED_HOSTS`, and `CSRF_TRUSTED_ORIGINS`.  
+   - Keep `.env.prod` outside version control; you will upload its contents to `/etc/clinic-platform.env` on the EC2 instance.
+
+2. **Python dependencies**  
+   - Ensure your virtualenv contains `uwsgi` by running `pip install -r requirements.txt`.  
+   - Run `python manage.py check --deploy --settings=config.settings.prod` to catch missing prod settings early.
+
+3. **Build artefacts**  
+   - Frontend: `cd frontend && npm install && npm run build` (outputs to `frontend/build/`).  
+   - Copy `frontend/.env.production.example` to `frontend/.env.production` and adjust values before building if you need non-default API URLs.  
+   - Backend static assets: `python manage.py collectstatic --noinput --settings=config.settings.prod` (writes to `staticfiles/`).
+
+4. **Review deployment templates**  
+   - `deploy/uwsgi.ini`: confirm paths (`chdir`, sockets, user/group) match your target directories.  
+   - `deploy/uwsgi.service`: update `User`, `EnvironmentFile`, and `ExecStart` paths before copying into `/etc/systemd/system/`.  
+   - `deploy/nginx.conf.sample`: adjust SSL certificate paths; point `alias` directives to your static, media, and React build directories.
+
+5. **Server preparation (run on EC2)**  
+   - Create application directories: `/srv/clinic-platform`, `/srv/clinic-platform/staticfiles`, `/srv/clinic-platform/media`, `/var/www/frontend`.  
+   - Create the environment file at `/etc/clinic-platform.env` with variables from `.env.prod`.  
+   - Install system packages: `python3-venv`, `nginx`, `postgresql`, `certbot` (or `openssl` for self-signed), `uwsgi-plugin-python3`.  
+   - Enable `ufw` (allow 22, 80, 443) and configure SSH for key-only access.
+
+6. **Service enablement**  
+   - Copy and enable the systemd unit: `sudo systemctl enable --now uwsgi-clinic`.  
+   - Test nginx configuration (`sudo nginx -t`) then reload.  
+   - Reboot the instance once to ensure nginx and uWSGI start automatically.
+
+7. **Validation**  
+   - Visit `https://<public-ip>/` and `/app/` to confirm the Django API and React SPA load correctly.  
+   - Run a basic load test (e.g., `hey -n 50 -c 5 https://<public-ip>/api/ping`) to demonstrate the 5-concurrent-user requirement.  
+   - Capture screenshots/log excerpts for the Assignment 3 report (SSL status, `systemctl status`, firewall rules, `psql` access).
+
+Keep the templates in `deploy/` up to date with any future infrastructure tweaks; they form the evidence that you’re not relying on Django’s development server in production.
+
 ### Environment Variables & Configuration
 
 - Database overrides (optional): `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, `DB_PORT`. Defaults match the commands above (`clinic_management / postgres / postgres / localhost / 5432`).
@@ -496,4 +536,3 @@ GitHub Link: [readme_api](https://github.sydney.edu.au/2025S2-INTERNET-SOFTWARE-
 3. **User data can drift between Django and legacy tables.** Admin user edits attempt to mirror emails/roles into `doctor`, `patient`, and `admin` tables via raw SQL (`accounts/views.py:702-761`), but failures are silently ignored. That means profile changes may not reach the scheduling schema, breaking downstream joins. _Planned fix:_ move clinicians/patients fully into Django models and expose management commands to re-sync legacy data during the transition period.
 
 4. **Doctor-side tooling lacks validation feedback in UI.** Availability creation, schedule views, and cancellation flows rely on raw SQL errors for edge cases (e.g., overlapping slots, clinic assignments). The React dashboard does not yet surface those errors, so doctors only see toast failures without actionable guidance. _Planned fix:_ expose structured error codes/messages in the frontend and add pre-flight validation (clinic assignments, slot collisions) before submitting mutations.
-

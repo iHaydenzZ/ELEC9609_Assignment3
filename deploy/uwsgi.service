@@ -1,0 +1,17 @@
+[Unit]
+Description=Clinic Platform uWSGI Application Server
+After=network.target
+
+[Service]
+User=clinic
+Group=www-data
+EnvironmentFile=/etc/clinic-platform.env
+WorkingDirectory=/srv/clinic-platform
+ExecStart=/srv/clinic-platform/.venv/bin/uwsgi --ini /srv/clinic-platform/deploy/uwsgi.ini
+Restart=always
+KillSignal=SIGQUIT
+Type=notify
+NotifyAccess=all
+
+[Install]
+WantedBy=multi-user.target
